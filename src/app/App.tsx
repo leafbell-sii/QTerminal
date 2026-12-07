@@ -1,15 +1,29 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { isTauriRuntime, tauriBackend } from '@/adapters/tauri/tauriBackend';
+import { registerCoreCommands } from '@/app/commandRegistry';
+import { attachKeybindingRouter } from '@/app/keybindingRouter';
 import type { BackendApi } from '@/contracts/backendApi';
 import type { AppHealthDto } from '@/contracts/generated';
+import { dispatchCommand } from '@/domain/commands';
+import { LAYOUT_TEMPLATE_IDS, type LayoutTemplateId } from '@/domain/layout';
 import { formatBuildMode } from '@/domain/system/health';
-import { createTranslator } from '@/shared/i18n';
+import { SplitTreeRenderer } from '@/features/layout';
+import { createTranslator, type TranslationKey } from '@/shared/i18n';
+import { useLayoutStore } from '@/stores/layoutStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import './App.css';
 
 interface AppProps {
   backend?: BackendApi;
 }
+
+const TEMPLATE_LABEL_KEYS: Record<LayoutTemplateId, TranslationKey> = {
+  quad_2x2: 'layout.quad_2x2',
+  dual_horizontal: 'layout.dual_horizontal',
+  dual_vertical: 'layout.dual_vertical',
+  triple_top2_bottom1: 'layout.triple_top2_bottom1',
+  triple_left1_right2: 'layout.triple_left1_right2',
+};
 
 export function App({ backend = tauriBackend }: AppProps) {
   const locale = useSettingsStore((state) => state.locale);
@@ -18,16 +32,41 @@ export function App({ backend = tauriBackend }: AppProps) {
   const toggleLocale = useSettingsStore((state) => state.toggleLocale);
   const toggleTheme = useSettingsStore((state) => state.toggleTheme);
 
+  const activeTemplate = useLayoutStore((state) => state.activeTemplate);
+  const broadcastEnabled = useLayoutStore((state) => state.broadcastEnabled);
+  const panes = useLayoutStore((state) => state.panes);
+
   const [health, setHealth] = useState<AppHealthDto | null>(null);
   const [checkedBackend, setCheckedBackend] = useState(false);
 
-  const t = createTranslator(locale);
+  const t = useMemo(() => createTranslator(locale), [locale]);
+
+  const terminalCount = useMemo(() => {
+    let count = 0;
+    for (const pane of Object.values(panes)) {
+      for (const tab of pane.tabs) {
+        if (tab.terminalSessionId !== null) {
+          count += 1;
+        }
+      }
+    }
+    return count;
+  }, [panes]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.dataset.density = density;
     document.documentElement.lang = locale;
   }, [theme, density, locale]);
+
+  useEffect(() => {
+    const unregisterCommands = registerCoreCommands();
+    const detachKeybindings = attachKeybindingRouter();
+    return () => {
+      detachKeybindings();
+      unregisterCommands();
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -67,8 +106,35 @@ export function App({ backend = tauriBackend }: AppProps) {
   return (
     <div className="app-shell">
       <header className="app-toolbar">
-        <div className="app-toolbar__brand">{t('app.title')}</div>
+        <div className="app-toolbar__left">
+          <span className="app-toolbar__brand">{t('app.title')}</span>
+
+          <div className="app-toolbar__group" role="group" aria-label="Layout templates">
+            {LAYOUT_TEMPLATE_IDS.map((templateId) => (
+              <button
+                key={templateId}
+                type="button"
+                className={`app-toolbar__button ${
+                  activeTemplate === templateId ? 'app-toolbar__button--active' : ''
+                }`}
+                onClick={() => dispatchCommand('layout.applyTemplate', { template: templateId })}
+              >
+                {t(TEMPLATE_LABEL_KEYS[templateId])}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="app-toolbar__actions">
+          <button
+            type="button"
+            className={`app-toolbar__button ${
+              broadcastEnabled ? 'app-toolbar__button--danger' : ''
+            }`}
+            onClick={() => dispatchCommand('terminal.toggleBroadcast')}
+          >
+            {t('toolbar.broadcast')}
+          </button>
           <button type="button" className="app-toolbar__button" onClick={toggleTheme}>
             {theme === 'dark' ? t('toolbar.themeDark') : t('toolbar.themeLight')}
           </button>
@@ -78,17 +144,22 @@ export function App({ backend = tauriBackend }: AppProps) {
         </div>
       </header>
 
+      {broadcastEnabled && (
+        <div className="app-broadcast-banner" role="alert">
+          {t('broadcast.banner', { count: terminalCount })}
+        </div>
+      )}
+
       <main className="app-workspace">
-        <section className="app-card">
-          <h1 className="app-card__title">{t('app.phaseReady')}</h1>
-          <p className="app-card__subtitle">{t('app.subtitle')}</p>
-          <p className="app-card__status">{statusText}</p>
-        </section>
+        <SplitTreeRenderer t={t} />
       </main>
 
       <footer className="app-statusbar">
         <span>{statusText}</span>
-        <span>{t('pane.toggleModeHint')}</span>
+        <div className="app-statusbar__right">
+          <span>{t('status.bgTerminals', { count: terminalCount })}</span>
+          <span>{t('pane.toggleModeHint')}</span>
+        </div>
       </footer>
     </div>
   );

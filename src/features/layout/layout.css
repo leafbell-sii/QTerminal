@@ -1,0 +1,340 @@
+/* Split-tree layout, compact pane chrome, and focus feedback.
+ * All colors strictly reference CSS variables from src/shared/styles/tokens.css.
+ */
+
+.qt-split-root {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-app);
+}
+
+.qt-split {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.qt-split--horizontal {
+  flex-direction: row;
+}
+
+.qt-split--vertical {
+  flex-direction: column;
+}
+
+.qt-split__branch {
+  display: flex;
+  flex-grow: 0;
+  flex-shrink: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Splitter: 1px visual line inside a 5px hit area */
+.qt-splitter {
+  position: relative;
+  flex: 0 0 var(--splitter-hit-size);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  z-index: 2;
+}
+
+.qt-splitter--horizontal {
+  cursor: col-resize;
+  margin: 0 -2px;
+}
+
+.qt-splitter--vertical {
+  cursor: row-resize;
+  margin: -2px 0;
+}
+
+.qt-splitter__line {
+  background: var(--border-subtle);
+  transition: background-color 0.12s ease;
+}
+
+.qt-splitter--horizontal .qt-splitter__line {
+  width: var(--splitter-visual-size);
+  height: 100%;
+}
+
+.qt-splitter--vertical .qt-splitter__line {
+  height: var(--splitter-visual-size);
+  width: 100%;
+}
+
+.qt-splitter:hover .qt-splitter__line {
+  background: var(--border-focus);
+}
+
+/* Pane Container */
+.qt-pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.qt-pane--focused {
+  border: 2px solid var(--border-focus);
+}
+
+/* Pane Tab Bar (26px fixed) */
+.qt-pane-tabbar {
+  height: var(--pane-tabbar-height);
+  flex: 0 0 var(--pane-tabbar-height);
+  display: flex;
+  align-items: stretch;
+  background: var(--bg-app);
+  border-bottom: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.qt-pane-tabbar__tabs {
+  flex: 1;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.qt-pane-tabbar__tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.qt-pane-tab {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 160px;
+  min-width: 64px;
+  padding: 0 6px 0 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: transparent;
+  border-right: 1px solid var(--border-subtle);
+  cursor: pointer;
+  user-select: none;
+}
+
+.qt-pane-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.qt-pane-tab--active {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.qt-pane-tab__label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qt-pane-tab__close {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.qt-pane-tab__close:hover {
+  background: var(--bg-active);
+  color: var(--text-primary);
+}
+
+.qt-pane-tabbar__add {
+  width: 26px;
+  flex: 0 0 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.qt-pane-tabbar__add:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+/* Pane Action Header (30px fixed, single line) */
+.qt-pane-header {
+  height: var(--pane-header-height);
+  flex: 0 0 var(--pane-header-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 6px;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.qt-pane-header__left {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.qt-pane-header__right {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.qt-pane-index {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.qt-pane-mode-btn {
+  height: 22px;
+  padding: 0 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+
+.qt-pane-mode-btn:hover {
+  background: var(--bg-hover);
+}
+
+.qt-pane-mode-btn--terminal {
+  border-color: var(--accent-primary);
+  background: var(--accent-subtle);
+}
+
+.qt-pane-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.qt-icon-btn {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+}
+
+.qt-icon-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.qt-icon-btn--active {
+  color: var(--accent-primary);
+  background: var(--accent-subtle);
+}
+
+.qt-status-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+  background: var(--status-running);
+}
+
+.qt-elevated-badge {
+  color: var(--status-elevated);
+  font-size: 11px;
+}
+
+.qt-elevated-pill {
+  padding: 1px 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--status-elevated);
+  background: var(--status-elevated-bg);
+  border-radius: var(--radius-sm);
+}
+
+/* Pane Body */
+.qt-pane-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  overflow: auto;
+}
+
+.qt-pane-body--terminal {
+  background: var(--bg-terminal);
+}
+
+.qt-pane-placeholder {
+  margin: auto;
+  padding: 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.qt-pane-placeholder__mode {
+  font-family: var(--font-mono);
+  font-size: var(--font-mono-size);
+  color: var(--accent-primary);
+}
+
+.qt-pane-placeholder__desc {
+  font-size: 12px;
+  color: var(--text-muted);
+}

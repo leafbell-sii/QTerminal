@@ -14,13 +14,15 @@ const CATALOGS: Record<Locale, Record<TranslationKey, string>> = {
   en: enCatalog,
 };
 
-function interpolate(template: string, params?: Record<string, string>): string {
+export type TranslationParams = Record<string, string | number>;
+
+function interpolate(template: string, params?: TranslationParams): string {
   if (!params) {
     return template;
   }
   return template.replace(/\{([a-zA-Z0-9_.-]+)\}/g, (match, token: string) => {
     const replacement = params[token];
-    return replacement !== undefined ? replacement : match;
+    return replacement !== undefined ? String(replacement) : match;
   });
 }
 
@@ -31,7 +33,7 @@ export function isTranslationKey(key: string): key is TranslationKey {
 export function translate(
   locale: Locale,
   key: TranslationKey,
-  params?: Record<string, string>,
+  params?: TranslationParams,
 ): string {
   const catalog = CATALOGS[locale];
   const template = catalog[key];
@@ -46,6 +48,8 @@ export function translateAppError(locale: Locale, error: AppError): string {
 }
 
 export function createTranslator(locale: Locale) {
-  return (key: TranslationKey, params?: Record<string, string>): string =>
+  return (key: TranslationKey, params?: TranslationParams): string =>
     translate(locale, key, params);
 }
+
+export type Translator = ReturnType<typeof createTranslator>;
