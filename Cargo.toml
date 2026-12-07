@@ -1,0 +1,32 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/qterminal-protocol",
+  "crates/qterminal-core",
+  "crates/qterminal-infra",
+  "crates/qterminal-elevated-helper",
+  "src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+qterminal-protocol = { path = "crates/qterminal-protocol" }
+qterminal-core = { path = "crates/qterminal-core" }
+qterminal-infra = { path = "crates/qterminal-infra" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ts-rs = "11"
+tauri = { version = "2", features = [] }
+tauri-build = { version = "2", features = [] }
+
+[workspace.lints.rust]
+unsafe_code = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"

@@ -1,0 +1,106 @@
+/* QTerminal Design Tokens — Modern Developer Compact UI
+ * All component colors must reference CSS variables from this file (no hardcoded hex).
+ */
+
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Frame budget & compact density dimensions */
+  --toolbar-height: 34px;
+  --broadcast-banner-height: 26px;
+  --pane-tabbar-height: 26px;
+  --pane-header-height: 30px;
+  --drive-bar-height: 24px;
+  --file-row-height: 24px;
+  --statusbar-height: 22px;
+  --splitter-visual-size: 1px;
+  --splitter-hit-size: 5px;
+  --radius-sm: 3px;
+  --radius-md: 5px;
+
+  /* Typography */
+  --font-ui: 'Segoe UI Variable', 'Malgun Gothic', system-ui, sans-serif;
+  --font-ui-size: 13px;
+  --font-mono: 'Cascadia Mono', 'D2Coding', Consolas, monospace;
+  --font-mono-size: 13px;
+  --font-mono-line-height: 1.2;
+
+  /* Surfaces */
+  --bg-app: #111419;
+  --bg-surface: #181c24;
+  --bg-elevated: #202632;
+  --bg-terminal: #0f1218;
+  --bg-hover: #262e3d;
+  --bg-active: #2e384a;
+  --bg-selection: rgba(56, 189, 248, 0.2);
+
+  /* Text */
+  --text-primary: #e6edf3;
+  --text-secondary: #9da7b3;
+  --text-muted: #6e7781;
+  --text-inverse: #0d1117;
+
+  /* Borders & Focus */
+  --border-subtle: #28303d;
+  --border-default: #374151;
+  --border-focus: #38bdf8;
+
+  /* Accents */
+  --accent-primary: #38bdf8;
+  --accent-primary-hover: #7dd3fc;
+  --accent-subtle: rgba(56, 189, 248, 0.14);
+
+  /* Status indicators */
+  --status-running: #22c55e;
+  --status-elevated: #f59e0b;
+  --status-elevated-bg: rgba(245, 158, 11, 0.16);
+  --status-broadcast-bg: #b45309;
+  --status-broadcast-text: #fffbeb;
+  --status-danger: #f87171;
+  --status-warning: #fbbf24;
+  --status-info: #60a5fa;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg-app: #f3f5f8;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f8fafc;
+  --bg-terminal: #fafafa;
+  --bg-hover: #e9eef5;
+  --bg-active: #dce5f1;
+  --bg-selection: rgba(2, 132, 199, 0.16);
+
+  /* Text */
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-muted: #6b7280;
+  --text-inverse: #ffffff;
+
+  /* Borders & Focus */
+  --border-subtle: #d8dee6;
+  --border-default: #c4cdd8;
+  --border-focus: #0284c7;
+
+  /* Accents */
+  --accent-primary: #0284c7;
+  --accent-primary-hover: #0369a1;
+  --accent-subtle: rgba(2, 132, 199, 0.12);
+
+  /* Status indicators */
+  --status-running: #16a34a;
+  --status-elevated: #d97706;
+  --status-elevated-bg: rgba(217, 119, 6, 0.14);
+  --status-broadcast-bg: #b45309;
+  --status-broadcast-text: #ffffff;
+  --status-danger: #dc2626;
+  --status-warning: #d97706;
+  --status-info: #2563eb;
+}
+
+[data-density='comfortable'] {
+  --file-row-height: 28px;
+}
