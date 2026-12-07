@@ -1,0 +1,68 @@
+use std::sync::Arc;
+
+use qterminal_core::TerminalManager;
+use qterminal_protocol::{
+    AppError, AppErrorCode, AppResult, PtyStreamEvent, ShellProfile, TerminalSpawnRequest,
+    TerminalSpawnResponse,
+};
+use tauri::ipc::Channel;
+use tauri::State;
+
+use crate::state::AppState;
+
+async fn run_blocking<T, F>(manager: Arc<TerminalManager>, task: F) -> AppResult<T>
+where
+    T: Send + 'static,
+    F: FnOnce(&TerminalManager) -> AppResult<T> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(move || task(&manager))
+        .await
+        .map_err(|e| {
+            AppError::new(AppErrorCode::InternalError, "error.internalError")
+                .with_detail(e.to_string())
+        })?
+}
+
+#[tauri::command]
+pub async fn shell_list_profiles(state: State<'_, AppState>) -> AppResult<Vec<ShellProfile>> {
+    run_blocking(state.terminal_manager.clone(), |mgr| Ok(mgr.list_profiles())).await
+}
+
+#[tauri::command]
+pub async fn terminal_spawn(
+    state: State<'_, AppState>,
+    request: TerminalSpawnRequest,
+    on_event: Channel<PtyStreamEvent>,
+) -> AppResult<TerminalSpawnResponse> {
+    let sink = Arc::new(move |evt: PtyStreamEvent| {
+        let _ = on_event.send(evt);
+    });
+    run_blocking(state.terminal_manager.clone(), move |mgr| {
+        mgr.spawn(request, sink)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn terminal_write(
+    state: State<'_, AppState>,
+    session_ids: Vec<String>,
+    data: String,
+) -> AppResult<()> {
+    state.terminal_manager.write(&session_ids, &data)
+}
+
+#[tauri::command]
+pub fn terminal_resize(
+    state: State<'_, AppState>,
+    session_id: String,
+    cols: u16,
+    rows: u16,
+) -> AppResult<()> {
+    state.terminal_manager.resize(&session_id, cols, rows)
+}
+
+#[tauri::command]
+pub fn terminal_kill(state: State<'_, AppState>, session_id: String) -> AppResult<()> {
+    state.terminal_manager.kill(&session_id)
+}

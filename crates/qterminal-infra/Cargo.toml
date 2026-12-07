@@ -8,8 +8,10 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+base64.workspace = true
 notify.workspace = true
 png.workspace = true
+portable-pty.workspace = true
 qterminal-core.workspace = true
 qterminal-protocol.workspace = true
 trash.workspace = true

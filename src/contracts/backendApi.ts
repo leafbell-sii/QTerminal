@@ -8,7 +8,11 @@ import type {
   DirListing,
   DriveInfo,
   FsDirChangedEvent,
+  PtyStreamEvent,
   RenameItemResult,
+  ShellProfile,
+  TerminalSpawnRequest,
+  TerminalSpawnResponse,
 } from './generated';
 
 export type Unsubscribe = () => void;
@@ -39,6 +43,15 @@ export interface BackendApi {
   explorerRevealInOs(path: string): Promise<void>;
   explorerClipboardSet(paths: string[], effect: ClipboardFileEffect): Promise<void>;
   explorerClipboardGet(): Promise<ClipboardFiles | null>;
+
+  shellListProfiles(): Promise<ShellProfile[]>;
+  terminalSpawn(
+    request: TerminalSpawnRequest,
+    onEvent: (event: PtyStreamEvent) => void,
+  ): Promise<TerminalSpawnResponse>;
+  terminalWrite(sessionIds: string[], data: string): Promise<void>;
+  terminalResize(sessionId: string, cols: number, rows: number): Promise<void>;
+  terminalKill(sessionId: string): Promise<void>;
 
   onFsDirChanged(handler: (event: FsDirChangedEvent) => void): Promise<Unsubscribe>;
 }

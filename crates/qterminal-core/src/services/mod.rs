@@ -1,6 +1,8 @@
 pub mod explorer_service;
+pub mod terminal_service;
 
 pub use explorer_service::ExplorerService;
+pub use terminal_service::TerminalManager;
 
 use std::sync::Arc;
 

@@ -7,13 +7,16 @@ import type { AppHealthDto } from '@/contracts/generated';
 import { dispatchCommand } from '@/domain/commands';
 import { LAYOUT_TEMPLATE_IDS, type LayoutTemplateId } from '@/domain/layout';
 import { formatBuildMode } from '@/domain/system/health';
+import { resolveBroadcastTargets } from '@/domain/terminal';
 import { ExplorerPane } from '@/features/explorer';
 import { SplitTreeRenderer } from '@/features/layout';
+import { ShellMenuPopover, TerminalPane, terminalPool } from '@/features/terminal';
 import { BackendProvider } from '@/shared/backend/BackendContext';
 import { createTranslator, type TranslationKey } from '@/shared/i18n';
 import { useExplorerStore } from '@/stores/explorerStore';
 import { useLayoutStore } from '@/stores/layoutStore';
 import { useSettingsStore } from '@/stores/settingsStore';
+import { useTerminalStore } from '@/stores/terminalStore';
 import './App.css';
 
 interface AppProps {
@@ -35,9 +38,13 @@ export function App({ backend = tauriBackend }: AppProps) {
   const toggleLocale = useSettingsStore((state) => state.toggleLocale);
   const toggleTheme = useSettingsStore((state) => state.toggleTheme);
 
+  const root = useLayoutStore((state) => state.root);
   const activeTemplate = useLayoutStore((state) => state.activeTemplate);
   const broadcastEnabled = useLayoutStore((state) => state.broadcastEnabled);
+  const zoomedPaneId = useLayoutStore((state) => state.zoomedPaneId);
   const panes = useLayoutStore((state) => state.panes);
+  const terminalSessions = useTerminalStore((state) => state.sessions);
+  const broadcastExcludedPaneIds = useTerminalStore((state) => state.broadcastExcludedPaneIds);
 
   const [health, setHealth] = useState<AppHealthDto | null>(null);
   const [checkedBackend, setCheckedBackend] = useState(false);
@@ -56,6 +63,21 @@ export function App({ backend = tauriBackend }: AppProps) {
     return count;
   }, [panes]);
 
+  const broadcastTargetCount = useMemo(() => {
+    const exitedIds = new Set(
+      Object.values(terminalSessions)
+        .filter((s) => s.status === 'exited')
+        .map((s) => s.sessionId),
+    );
+    return resolveBroadcastTargets(
+      root,
+      panes,
+      zoomedPaneId,
+      broadcastExcludedPaneIds,
+      exitedIds,
+    ).length;
+  }, [broadcastExcludedPaneIds, panes, root, terminalSessions, zoomedPaneId]);
+
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.dataset.density = density;
@@ -63,13 +85,19 @@ export function App({ backend = tauriBackend }: AppProps) {
   }, [theme, density, locale]);
 
   useEffect(() => {
-    const unregisterCommands = registerCoreCommands();
+    const unregisterCommands = registerCoreCommands({
+      onTerminateSession: (sessionId) => {
+        void backend.terminalKill(sessionId).catch(() => {});
+        terminalPool.destroy(sessionId);
+        useTerminalStore.getState().removeSession(sessionId);
+      },
+    });
     const detachKeybindings = attachKeybindingRouter();
     return () => {
       detachKeybindings();
       unregisterCommands();
     };
-  }, []);
+  }, [backend]);
 
   useEffect(() => {
     let active = true;
@@ -97,6 +125,15 @@ export function App({ backend = tauriBackend }: AppProps) {
       .then((drives) => {
         if (active) {
           useExplorerStore.getState().setDrives(drives);
+        }
+      })
+      .catch(() => {});
+
+    backend
+      .shellListProfiles()
+      .then((profiles) => {
+        if (active) {
+          useTerminalStore.getState().setProfiles(profiles);
         }
       })
       .catch(() => {});
@@ -161,18 +198,23 @@ export function App({ backend = tauriBackend }: AppProps) {
 
       {broadcastEnabled && (
         <div className="app-broadcast-banner" role="alert">
-          {t('broadcast.banner', { count: terminalCount })}
+          {t('broadcast.banner', { count: broadcastTargetCount })}
         </div>
       )}
 
       <main className="app-workspace">
         <SplitTreeRenderer
           t={t}
-          renderPaneBody={(paneId, tab) =>
-            tab.activeView === 'explorer' ? (
-              <ExplorerPane paneId={paneId} tab={tab} t={t} />
-            ) : undefined
-          }
+          renderPaneBody={(paneId, tab) => (
+            <>
+              {tab.activeView === 'explorer' ? (
+                <ExplorerPane paneId={paneId} tab={tab} t={t} />
+              ) : (
+                <TerminalPane paneId={paneId} tab={tab} t={t} />
+              )}
+              <ShellMenuPopover paneId={paneId} tab={tab} t={t} />
+            </>
+          )}
         />
       </main>
 

@@ -304,8 +304,50 @@
   border-radius: var(--radius-sm);
 }
 
+.qt-shell-picker-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.qt-shell-picker-btn:hover {
+  border-color: var(--border-focus);
+}
+
+.qt-shell-picker-btn__caret {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.qt-broadcast-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--status-danger, #f87171);
+  cursor: pointer;
+  user-select: none;
+}
+
+.qt-broadcast-check input {
+  margin: 0;
+  cursor: pointer;
+}
+
 /* Pane Body */
 .qt-pane-body {
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -317,6 +359,7 @@
 
 .qt-pane-body--terminal {
   background: var(--bg-terminal);
+  overflow: hidden;
 }
 
 .qt-pane-placeholder {

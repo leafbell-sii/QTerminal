@@ -1,4 +1,4 @@
-import { invoke, isTauri } from '@tauri-apps/api/core';
+import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { BackendApi, Unsubscribe } from '@/contracts/backendApi';
 import type {
@@ -11,7 +11,11 @@ import type {
   DirListing,
   DriveInfo,
   FsDirChangedEvent,
+  PtyStreamEvent,
   RenameItemResult,
+  ShellProfile,
+  TerminalSpawnRequest,
+  TerminalSpawnResponse,
 } from '@/contracts/generated';
 import { buildIconUrl } from './iconUrl';
 
@@ -98,6 +102,34 @@ export class TauriBackend implements BackendApi {
 
   async explorerClipboardGet(): Promise<ClipboardFiles | null> {
     return invoke<ClipboardFiles | null>('explorer_clipboard_get');
+  }
+
+  async shellListProfiles(): Promise<ShellProfile[]> {
+    return invoke<ShellProfile[]>('shell_list_profiles');
+  }
+
+  async terminalSpawn(
+    request: TerminalSpawnRequest,
+    onEvent: (event: PtyStreamEvent) => void,
+  ): Promise<TerminalSpawnResponse> {
+    const channel = new Channel<PtyStreamEvent>();
+    channel.onmessage = onEvent;
+    return invoke<TerminalSpawnResponse>('terminal_spawn', {
+      request,
+      onEvent: channel,
+    });
+  }
+
+  async terminalWrite(sessionIds: string[], data: string): Promise<void> {
+    return invoke<void>('terminal_write', { sessionIds, data });
+  }
+
+  async terminalResize(sessionId: string, cols: number, rows: number): Promise<void> {
+    return invoke<void>('terminal_resize', { sessionId, cols, rows });
+  }
+
+  async terminalKill(sessionId: string): Promise<void> {
+    return invoke<void>('terminal_kill', { sessionId });
   }
 
   async onFsDirChanged(handler: (event: FsDirChangedEvent) => void): Promise<Unsubscribe> {

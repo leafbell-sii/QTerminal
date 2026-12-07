@@ -1,6 +1,8 @@
 pub mod explorer;
+pub mod terminal;
 
 pub use explorer::{ClipboardPort, FileSystemPort, IconPort, WatcherPort};
+pub use terminal::{PtyEventSink, PtySessionHandle, PtyTransportPort, ShellDiscoveryPort};
 
 pub trait RuntimeInfoPort: Send + Sync {
     fn app_version(&self) -> String;

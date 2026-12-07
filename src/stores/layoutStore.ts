@@ -25,7 +25,7 @@ const DEFAULT_HOME_PATHS: Record<string, string> = {
 };
 
 const DEFAULT_FALLBACK_PATH = 'C:\\';
-const DEFAULT_SHELL_PROFILE_ID = 'pwsh';
+const DEFAULT_SHELL_PROFILE_ID = 'auto:pwsh';
 
 let tabSequence = 1;
 
@@ -102,6 +102,13 @@ export interface LayoutStoreState {
   toggleKeepAlive: (paneId?: PaneId) => void;
   toggleBroadcast: () => void;
   setTabPath: (paneId: PaneId, path: string, tabId?: TabId) => void;
+  setTabTerminalSession: (paneId: PaneId, tabId: TabId, sessionId: string | null) => void;
+  setTabShellProfile: (
+    paneId: PaneId,
+    tabId: TabId,
+    shellProfileId: string,
+    elevated?: boolean,
+  ) => void;
   navigateBack: (paneId: PaneId, tabId?: TabId) => void;
   navigateForward: (paneId: PaneId, tabId?: TabId) => void;
   resetLayout: () => void;
@@ -410,6 +417,48 @@ export const useLayoutStore = create<LayoutStoreState>((set) => ({
                 historyIndex: nextHistory.length - 1,
               };
             }),
+          },
+        },
+      };
+    }),
+
+  setTabTerminalSession: (paneId, tabId, sessionId) =>
+    set((state) => {
+      const pane = state.panes[paneId];
+      if (!pane) return state;
+      return {
+        panes: {
+          ...state.panes,
+          [paneId]: {
+            ...pane,
+            tabs: pane.tabs.map((tab) =>
+              tab.id === tabId ? { ...tab, terminalSessionId: sessionId } : tab,
+            ),
+          },
+        },
+      };
+    }),
+
+  setTabShellProfile: (paneId, tabId, shellProfileId, elevated) =>
+    set((state) => {
+      const pane = state.panes[paneId];
+      if (!pane) return state;
+      return {
+        panes: {
+          ...state.panes,
+          [paneId]: {
+            ...pane,
+            tabs: pane.tabs.map((tab) =>
+              tab.id === tabId
+                ? {
+                    ...tab,
+                    shellProfileId,
+                    elevated: elevated ?? tab.elevated,
+                    activeView: 'terminal' as const,
+                    terminalSessionId: `pending-${tab.id}`,
+                  }
+                : tab,
+            ),
           },
         },
       };

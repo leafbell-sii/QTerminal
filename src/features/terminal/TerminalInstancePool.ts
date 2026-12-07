@@ -1,0 +1,300 @@
+import { FitAddon } from '@xterm/addon-fit';
+import { WebglAddon } from '@xterm/addon-webgl';
+import { Terminal, type IDisposable, type ITheme } from '@xterm/xterm';
+import { DEFAULT_MAX_WEBGL_CONTEXTS, WebglBudgetManager } from '@/domain/terminal';
+
+export interface TerminalMountCallbacks {
+  onData: (data: string) => void;
+  onResize: (cols: number, rows: number) => void;
+}
+
+interface PooledTerminalEntry {
+  sessionId: string;
+  terminal: Terminal;
+  fitAddon: FitAddon;
+  hostEl: HTMLDivElement;
+  opened: boolean;
+  mountedContainer: HTMLElement | null;
+  webglAddon: WebglAddon | null;
+  dataDisposable: IDisposable | null;
+  resizeDisposable: IDisposable | null;
+  pendingChunks: Uint8Array[];
+}
+
+const DARK_THEME: ITheme = {
+  background: '#111318',
+  foreground: '#e5e7eb',
+  cursor: '#60a5fa',
+  cursorAccent: '#111318',
+  selectionBackground: 'rgba(96, 165, 250, 0.35)',
+  black: '#1f2937',
+  red: '#f87171',
+  green: '#4ade80',
+  yellow: '#facc15',
+  blue: '#60a5fa',
+  magenta: '#c084fc',
+  cyan: '#22d3ee',
+  white: '#e5e7eb',
+  brightBlack: '#6b7280',
+  brightRed: '#fca5a5',
+  brightGreen: '#86efac',
+  brightYellow: '#fde047',
+  brightBlue: '#93c5fd',
+  brightMagenta: '#d8b4fe',
+  brightCyan: '#67e8f9',
+  brightWhite: '#f9fafb',
+};
+
+const LIGHT_THEME: ITheme = {
+  background: '#fafafa',
+  foreground: '#18181b',
+  cursor: '#2563eb',
+  cursorAccent: '#fafafa',
+  selectionBackground: 'rgba(37, 99, 235, 0.22)',
+  black: '#18181b',
+  red: '#dc2626',
+  green: '#16a34a',
+  yellow: '#ca8a04',
+  blue: '#2563eb',
+  magenta: '#9333ea',
+  cyan: '#0891b2',
+  white: '#e4e4e7',
+  brightBlack: '#71717a',
+  brightRed: '#ef4444',
+  brightGreen: '#22c55e',
+  brightYellow: '#eab308',
+  brightBlue: '#3b82f6',
+  brightMagenta: '#a855f7',
+  brightCyan: '#06b6d4',
+  brightWhite: '#ffffff',
+};
+
+const DEFAULT_SCROLLBACK = 5000;
+
+/**
+ * Owns xterm.js Terminal instances and their host DOM elements independently of
+ * React component mount/unmount cycles (Spec 01 §4 & Spec 03 §2.2).
+ *
+ * Switching explorer <-> terminal simply attaches/detaches the pre-existing DOM
+ * node (sub-50ms) and acquires/disposes the WebGL addon under a strict 4-context
+ * budget so background/hidden terminals never hold GPU resources.
+ */
+export class TerminalInstancePool {
+  private readonly entries = new Map<string, PooledTerminalEntry>();
+  private readonly webglBudget: WebglBudgetManager;
+  private currentTheme: 'dark' | 'light' = 'dark';
+  private webglDisabledForEnv = false;
+
+  constructor(maxWebglContexts = DEFAULT_MAX_WEBGL_CONTEXTS) {
+    this.webglBudget = new WebglBudgetManager(maxWebglContexts);
+  }
+
+  ensure(sessionId: string): PooledTerminalEntry {
+    const existing = this.entries.get(sessionId);
+    if (existing) {
+      return existing;
+    }
+
+    const terminal = new Terminal({
+      scrollback: DEFAULT_SCROLLBACK,
+      fontFamily: 'Cascadia Mono, D2Coding, Consolas, monospace',
+      fontSize: 13,
+      lineHeight: 1.2,
+      cursorBlink: true,
+      cursorStyle: 'block',
+      convertEol: false,
+      theme: this.currentTheme === 'dark' ? DARK_THEME : LIGHT_THEME,
+      allowProposedApi: false,
+    });
+
+    const fitAddon = new FitAddon();
+    terminal.loadAddon(fitAddon);
+
+    const hostEl = document.createElement('div');
+    hostEl.className = 'qt-xterm-host';
+
+    const entry: PooledTerminalEntry = {
+      sessionId,
+      terminal,
+      fitAddon,
+      hostEl,
+      opened: false,
+      mountedContainer: null,
+      webglAddon: null,
+      dataDisposable: null,
+      resizeDisposable: null,
+      pendingChunks: [],
+    };
+
+    terminal.attachCustomKeyEventHandler((event) => this.handleCustomKey(entry, event));
+    this.entries.set(sessionId, entry);
+    return entry;
+  }
+
+  mount(sessionId: string, container: HTMLElement, callbacks: TerminalMountCallbacks): void {
+    const entry = this.ensure(sessionId);
+
+    // Rebind callbacks
+    entry.dataDisposable?.dispose();
+    entry.resizeDisposable?.dispose();
+    entry.dataDisposable = entry.terminal.onData(callbacks.onData);
+    entry.resizeDisposable = entry.terminal.onResize(({ cols, rows }) => {
+      callbacks.onResize(cols, rows);
+    });
+
+    if (entry.mountedContainer !== container) {
+      container.replaceChildren(entry.hostEl);
+      entry.mountedContainer = container;
+    }
+
+    if (!entry.opened) {
+      entry.terminal.open(entry.hostEl);
+      entry.opened = true;
+      if (entry.pendingChunks.length > 0) {
+        for (const chunk of entry.pendingChunks) {
+          entry.terminal.write(chunk);
+        }
+        entry.pendingChunks = [];
+      }
+    }
+
+    this.tryAttachWebgl(entry);
+    this.fit(sessionId);
+  }
+
+  detach(sessionId: string): void {
+    const entry = this.entries.get(sessionId);
+    if (!entry) return;
+
+    this.disposeWebgl(entry);
+
+    entry.dataDisposable?.dispose();
+    entry.dataDisposable = null;
+    entry.resizeDisposable?.dispose();
+    entry.resizeDisposable = null;
+
+    if (entry.hostEl.parentElement) {
+      entry.hostEl.parentElement.removeChild(entry.hostEl);
+    }
+    entry.mountedContainer = null;
+  }
+
+  destroy(sessionId: string): void {
+    const entry = this.entries.get(sessionId);
+    if (!entry) return;
+
+    this.detach(sessionId);
+    entry.terminal.dispose();
+    this.entries.delete(sessionId);
+  }
+
+  writeOutput(sessionId: string, bytes: Uint8Array): void {
+    if (bytes.length === 0) return;
+    const entry = this.ensure(sessionId);
+    if (entry.opened) {
+      entry.terminal.write(bytes);
+    } else {
+      entry.pendingChunks.push(bytes);
+    }
+  }
+
+  fit(sessionId: string): { cols: number; rows: number } | null {
+    const entry = this.entries.get(sessionId);
+    if (!entry || !entry.opened || !entry.mountedContainer) {
+      return null;
+    }
+    try {
+      entry.fitAddon.fit();
+      return { cols: entry.terminal.cols, rows: entry.terminal.rows };
+    } catch {
+      return null;
+    }
+  }
+
+  focus(sessionId: string): void {
+    const entry = this.entries.get(sessionId);
+    if (entry && entry.opened) {
+      entry.terminal.focus();
+    }
+  }
+
+  setTheme(theme: 'dark' | 'light'): void {
+    this.currentTheme = theme;
+    const palette = theme === 'dark' ? DARK_THEME : LIGHT_THEME;
+    for (const entry of this.entries.values()) {
+      entry.terminal.options.theme = palette;
+    }
+  }
+
+  has(sessionId: string): boolean {
+    return this.entries.has(sessionId);
+  }
+
+  activeWebglCount(): number {
+    return this.webglBudget.activeCount();
+  }
+
+  private tryAttachWebgl(entry: PooledTerminalEntry): void {
+    if (this.webglDisabledForEnv || entry.webglAddon || !entry.opened) {
+      return;
+    }
+    if (!this.webglBudget.acquire(entry.sessionId)) {
+      return;
+    }
+
+    try {
+      const addon = new WebglAddon();
+      addon.onContextLoss(() => {
+        this.disposeWebgl(entry);
+      });
+      entry.terminal.loadAddon(addon);
+      entry.webglAddon = addon;
+    } catch {
+      this.webglBudget.release(entry.sessionId);
+      // Gracefully fall back to xterm default DOM/Canvas renderer (e.g. jsdom / headless GPU).
+      this.webglDisabledForEnv = true;
+    }
+  }
+
+  private disposeWebgl(entry: PooledTerminalEntry): void {
+    if (entry.webglAddon) {
+      try {
+        entry.webglAddon.dispose();
+      } catch {
+        // Ignore disposal errors when WebGL context is already lost.
+      }
+      entry.webglAddon = null;
+    }
+    this.webglBudget.release(entry.sessionId);
+  }
+
+  private handleCustomKey(entry: PooledTerminalEntry, event: KeyboardEvent): boolean {
+    if (event.type !== 'keydown') {
+      return true;
+    }
+
+    // Ctrl+Shift+C: Copy selection to clipboard without sending SIGINT.
+    if (event.ctrlKey && event.shiftKey && !event.altKey && event.code === 'KeyC') {
+      const selection = entry.terminal.getSelection();
+      if (selection) {
+        void navigator.clipboard?.writeText(selection);
+      }
+      return false;
+    }
+
+    // Ctrl+Shift+V: Paste from clipboard into terminal.
+    if (event.ctrlKey && event.shiftKey && !event.altKey && event.code === 'KeyV') {
+      void navigator.clipboard?.readText().then((text) => {
+        if (text) {
+          entry.terminal.paste(text);
+        }
+      });
+      return false;
+    }
+
+    // Plain Ctrl+C, Ctrl+D, Ctrl+Z, Ctrl+L, etc. pass directly to the shell.
+    return true;
+  }
+}
+
+export const terminalPool = new TerminalInstancePool();

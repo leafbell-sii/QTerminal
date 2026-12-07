@@ -55,6 +55,11 @@ pub fn run() -> tauri::Result<()> {
             commands::explorer::explorer_reveal_in_os,
             commands::explorer::explorer_clipboard_set,
             commands::explorer::explorer_clipboard_get,
+            commands::terminal::shell_list_profiles,
+            commands::terminal::terminal_spawn,
+            commands::terminal::terminal_write,
+            commands::terminal::terminal_resize,
+            commands::terminal::terminal_kill,
         ])
         .run(tauri::generate_context!())
 }

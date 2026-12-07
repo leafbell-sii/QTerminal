@@ -1,6 +1,8 @@
 import { dispatchCommand } from '@/domain/commands';
 import type { PaneId, PaneTab } from '@/domain/layout';
 import type { Translator } from '@/shared/i18n';
+import { useLayoutStore } from '@/stores/layoutStore';
+import { useTerminalStore } from '@/stores/terminalStore';
 
 interface PaneHeaderProps {
   paneId: PaneId;
@@ -19,8 +21,21 @@ export function PaneHeader({
   onToggleKeepAlive,
   t,
 }: PaneHeaderProps) {
+  const broadcastEnabled = useLayoutStore((state) => state.broadcastEnabled);
+  const profiles = useTerminalStore((state) => state.profiles);
+  const isExcludedFromBroadcast = useTerminalStore(
+    (state) => Boolean(state.broadcastExcludedPaneIds[paneId]),
+  );
+  const toggleBroadcastPaneExcluded = useTerminalStore(
+    (state) => state.toggleBroadcastPaneExcluded,
+  );
+
   const isTerminal = tab.activeView === 'terminal';
   const hasHiddenTerminal = !isTerminal && tab.terminalSessionId !== null;
+  const activeProfile = profiles.find(
+    (p) => p.id === tab.shellProfileId || p.id === `auto:${tab.shellProfileId}`,
+  );
+  const shellLabel = activeProfile?.name ?? tab.shellProfileId;
 
   return (
     <div className="qt-pane-header">
@@ -36,8 +51,20 @@ export function PaneHeader({
           <span>{isTerminal ? t('pane.modeTerminal') : t('pane.modeExplorer')}</span>
         </button>
 
+        {isTerminal && (
+          <button
+            type="button"
+            className="qt-shell-picker-btn"
+            title={t('terminal.selectShell')}
+            onClick={() => dispatchCommand('terminal.openShellMenu', { paneId })}
+          >
+            <span>{shellLabel}</span>
+            <span className="qt-shell-picker-btn__caret">▾</span>
+          </button>
+        )}
+
         <span className="qt-pane-path" title={tab.path}>
-          {isTerminal ? `${tab.shellProfileId} · ${tab.path}` : tab.path}
+          {tab.path}
         </span>
 
         {tab.elevated && (
@@ -46,6 +73,20 @@ export function PaneHeader({
       </div>
 
       <div className="qt-pane-header__right">
+        {broadcastEnabled && isTerminal && (
+          <label
+            className="qt-broadcast-check"
+            title={t('terminal.broadcastInclude')}
+          >
+            <input
+              type="checkbox"
+              checked={!isExcludedFromBroadcast}
+              onChange={() => toggleBroadcastPaneExcluded(paneId)}
+            />
+            <span>BC</span>
+          </label>
+        )}
+
         <button
           type="button"
           className={`qt-icon-btn ${tab.syncLocked ? 'qt-icon-btn--active' : ''}`}

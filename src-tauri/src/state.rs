@@ -1,14 +1,15 @@
 use std::sync::Arc;
 
-use qterminal_core::{ExplorerService, SystemService};
+use qterminal_core::{ExplorerService, SystemService, TerminalManager};
 use qterminal_infra::{
-    DirChangedCallback, FsAdapter, IconCacheAdapter, WatcherAdapter, WinClipboardAdapter,
-    WindowsRuntimeInfoAdapter,
+    DirChangedCallback, FsAdapter, IconCacheAdapter, LocalConPtyTransport, ShellDiscoveryAdapter,
+    WatcherAdapter, WinClipboardAdapter, WindowsRuntimeInfoAdapter,
 };
 
 pub struct AppState {
     pub system_service: SystemService,
     pub explorer_service: Arc<ExplorerService>,
+    pub terminal_manager: Arc<TerminalManager>,
 }
 
 impl AppState {
@@ -20,9 +21,14 @@ impl AppState {
             Arc::new(WatcherAdapter::new(on_dir_changed)),
             Arc::new(IconCacheAdapter::new()),
         ));
+        let terminal_manager = Arc::new(TerminalManager::new(
+            Arc::new(ShellDiscoveryAdapter::new()),
+            Arc::new(LocalConPtyTransport::new()),
+        ));
         Self {
             system_service: SystemService::new(runtime_info),
             explorer_service,
+            terminal_manager,
         }
     }
 }
