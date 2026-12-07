@@ -8,5 +8,12 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+notify.workspace = true
+png.workspace = true
 qterminal-core.workspace = true
 qterminal-protocol.workspace = true
+trash.workspace = true
+windows.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

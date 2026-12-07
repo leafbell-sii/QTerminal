@@ -102,6 +102,8 @@ export interface LayoutStoreState {
   toggleKeepAlive: (paneId?: PaneId) => void;
   toggleBroadcast: () => void;
   setTabPath: (paneId: PaneId, path: string, tabId?: TabId) => void;
+  navigateBack: (paneId: PaneId, tabId?: TabId) => void;
+  navigateForward: (paneId: PaneId, tabId?: TabId) => void;
   resetLayout: () => void;
 }
 
@@ -396,13 +398,63 @@ export const useLayoutStore = create<LayoutStoreState>((set) => ({
             ...pane,
             tabs: pane.tabs.map((tab) => {
               if (tab.id !== targetTabId) return tab;
-              const nextHistory = [...tab.history.slice(0, tab.historyIndex + 1), path];
+              if (tab.path.toLowerCase() === path.toLowerCase()) {
+                return tab;
+              }
+              const truncated = [...tab.history.slice(0, tab.historyIndex + 1), path];
+              const nextHistory = truncated.length > 100 ? truncated.slice(-100) : truncated;
               return {
                 ...tab,
                 path,
                 history: nextHistory,
                 historyIndex: nextHistory.length - 1,
               };
+            }),
+          },
+        },
+      };
+    }),
+
+  navigateBack: (paneId, tabId) =>
+    set((state) => {
+      const pane = state.panes[paneId];
+      if (!pane) return state;
+      const targetTabId = tabId ?? pane.activeTabId;
+      return {
+        panes: {
+          ...state.panes,
+          [paneId]: {
+            ...pane,
+            tabs: pane.tabs.map((tab) => {
+              if (tab.id !== targetTabId || tab.historyIndex <= 0) return tab;
+              const nextIndex = tab.historyIndex - 1;
+              const nextPath = tab.history[nextIndex];
+              if (!nextPath) return tab;
+              return { ...tab, path: nextPath, historyIndex: nextIndex };
+            }),
+          },
+        },
+      };
+    }),
+
+  navigateForward: (paneId, tabId) =>
+    set((state) => {
+      const pane = state.panes[paneId];
+      if (!pane) return state;
+      const targetTabId = tabId ?? pane.activeTabId;
+      return {
+        panes: {
+          ...state.panes,
+          [paneId]: {
+            ...pane,
+            tabs: pane.tabs.map((tab) => {
+              if (tab.id !== targetTabId || tab.historyIndex >= tab.history.length - 1) {
+                return tab;
+              }
+              const nextIndex = tab.historyIndex + 1;
+              const nextPath = tab.history[nextIndex];
+              if (!nextPath) return tab;
+              return { ...tab, path: nextPath, historyIndex: nextIndex };
             }),
           },
         },

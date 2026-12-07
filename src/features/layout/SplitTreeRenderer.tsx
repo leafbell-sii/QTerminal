@@ -1,5 +1,5 @@
-import { useMemo, useRef } from 'react';
-import { collectPaneIds, type LayoutNode, type PaneId } from '@/domain/layout';
+import { useMemo, useRef, type ReactNode } from 'react';
+import { collectPaneIds, type LayoutNode, type PaneId, type PaneTab } from '@/domain/layout';
 import type { Translator } from '@/shared/i18n';
 import { useLayoutStore } from '@/stores/layoutStore';
 import { PaneContainer } from './PaneContainer';
@@ -11,15 +11,30 @@ interface SplitNodeViewProps {
   paneOrderMap: ReadonlyMap<PaneId, number>;
   onResize: (splitId: string, ratio: number) => void;
   onReset: (splitId: string) => void;
+  renderPaneBody?: (paneId: PaneId, tab: PaneTab) => ReactNode;
   t: Translator;
 }
 
-function SplitNodeView({ node, paneOrderMap, onResize, onReset, t }: SplitNodeViewProps) {
+function SplitNodeView({
+  node,
+  paneOrderMap,
+  onResize,
+  onReset,
+  renderPaneBody,
+  t,
+}: SplitNodeViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   if (node.type === 'leaf') {
     const paneIndex = paneOrderMap.get(node.paneId) ?? 1;
-    return <PaneContainer paneId={node.paneId} paneIndex={paneIndex} t={t} />;
+    return (
+      <PaneContainer
+        paneId={node.paneId}
+        paneIndex={paneIndex}
+        renderPaneBody={renderPaneBody}
+        t={t}
+      />
+    );
   }
 
   const firstBasis = `${(node.ratio * 100).toFixed(4)}%`;
@@ -37,6 +52,7 @@ function SplitNodeView({ node, paneOrderMap, onResize, onReset, t }: SplitNodeVi
           paneOrderMap={paneOrderMap}
           onResize={onResize}
           onReset={onReset}
+          renderPaneBody={renderPaneBody}
           t={t}
         />
       </div>
@@ -55,6 +71,7 @@ function SplitNodeView({ node, paneOrderMap, onResize, onReset, t }: SplitNodeVi
           paneOrderMap={paneOrderMap}
           onResize={onResize}
           onReset={onReset}
+          renderPaneBody={renderPaneBody}
           t={t}
         />
       </div>
@@ -63,10 +80,11 @@ function SplitNodeView({ node, paneOrderMap, onResize, onReset, t }: SplitNodeVi
 }
 
 export interface SplitTreeRendererProps {
+  renderPaneBody?: (paneId: PaneId, tab: PaneTab) => ReactNode;
   t: Translator;
 }
 
-export function SplitTreeRenderer({ t }: SplitTreeRendererProps) {
+export function SplitTreeRenderer({ renderPaneBody, t }: SplitTreeRendererProps) {
   const root = useLayoutStore((state) => state.root);
   const zoomedPaneId = useLayoutStore((state) => state.zoomedPaneId);
   const setSplitRatio = useLayoutStore((state) => state.setSplitRatio);
@@ -86,6 +104,7 @@ export function SplitTreeRenderer({ t }: SplitTreeRendererProps) {
         <PaneContainer
           paneId={zoomedPaneId}
           paneIndex={paneOrderMap.get(zoomedPaneId) ?? 1}
+          renderPaneBody={renderPaneBody}
           t={t}
         />
       </div>
@@ -99,6 +118,7 @@ export function SplitTreeRenderer({ t }: SplitTreeRendererProps) {
         paneOrderMap={paneOrderMap}
         onResize={setSplitRatio}
         onReset={resetSplitRatio}
+        renderPaneBody={renderPaneBody}
         t={t}
       />
     </div>

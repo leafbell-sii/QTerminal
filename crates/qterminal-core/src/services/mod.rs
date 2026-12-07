@@ -1,3 +1,7 @@
+pub mod explorer_service;
+
+pub use explorer_service::ExplorerService;
+
 use std::sync::Arc;
 
 use qterminal_protocol::{AppHealthDto, AppResult, HELPER_PROTOCOL_VERSION};
@@ -24,6 +28,7 @@ impl SystemService {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

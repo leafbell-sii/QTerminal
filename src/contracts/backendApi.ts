@@ -1,5 +1,44 @@
-import type { AppHealthDto } from './generated';
+import type {
+  AppHealthDto,
+  BatchOpResult,
+  ClipboardFileEffect,
+  ClipboardFiles,
+  ConflictPolicy,
+  CreateItemResult,
+  DirListing,
+  DriveInfo,
+  FsDirChangedEvent,
+  RenameItemResult,
+} from './generated';
+
+export type Unsubscribe = () => void;
 
 export interface BackendApi {
   getSystemHealth(): Promise<AppHealthDto>;
+  getIconUrl(iconKey: string, size?: 16 | 24 | 32): string;
+
+  explorerListDir(path: string, includeHidden: boolean): Promise<DirListing>;
+  explorerListDrives(): Promise<DriveInfo[]>;
+  explorerWatchDir(watchId: string, path: string): Promise<void>;
+  explorerUnwatchDir(watchId: string): Promise<void>;
+  explorerCopyItems(
+    sources: string[],
+    destDir: string,
+    conflictPolicy: ConflictPolicy,
+  ): Promise<BatchOpResult>;
+  explorerMoveItems(
+    sources: string[],
+    destDir: string,
+    conflictPolicy: ConflictPolicy,
+  ): Promise<BatchOpResult>;
+  explorerRenameItem(from: string, newName: string): Promise<RenameItemResult>;
+  explorerCreateDir(parent: string, name: string): Promise<CreateItemResult>;
+  explorerCreateFile(parent: string, name: string): Promise<CreateItemResult>;
+  explorerDeleteItems(targets: string[], permanent: boolean): Promise<BatchOpResult>;
+  explorerOpenDefault(path: string): Promise<void>;
+  explorerRevealInOs(path: string): Promise<void>;
+  explorerClipboardSet(paths: string[], effect: ClipboardFileEffect): Promise<void>;
+  explorerClipboardGet(): Promise<ClipboardFiles | null>;
+
+  onFsDirChanged(handler: (event: FsDirChangedEvent) => void): Promise<Unsubscribe>;
 }

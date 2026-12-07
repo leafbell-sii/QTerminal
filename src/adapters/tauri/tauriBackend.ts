@@ -1,14 +1,113 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import type { BackendApi } from '@/contracts/backendApi';
-import type { AppHealthDto } from '@/contracts/generated';
+import { listen } from '@tauri-apps/api/event';
+import type { BackendApi, Unsubscribe } from '@/contracts/backendApi';
+import type {
+  AppHealthDto,
+  BatchOpResult,
+  ClipboardFileEffect,
+  ClipboardFiles,
+  ConflictPolicy,
+  CreateItemResult,
+  DirListing,
+  DriveInfo,
+  FsDirChangedEvent,
+  RenameItemResult,
+} from '@/contracts/generated';
+import { buildIconUrl } from './iconUrl';
 
 export function isTauriRuntime(): boolean {
   return isTauri();
 }
 
 export class TauriBackend implements BackendApi {
+  getIconUrl(iconKey: string, size: 16 | 24 | 32 = 16): string {
+    return buildIconUrl(iconKey, size);
+  }
+
   async getSystemHealth(): Promise<AppHealthDto> {
     return invoke<AppHealthDto>('system_health');
+  }
+
+  async explorerListDir(path: string, includeHidden: boolean): Promise<DirListing> {
+    return invoke<DirListing>('explorer_list_dir', { path, includeHidden });
+  }
+
+  async explorerListDrives(): Promise<DriveInfo[]> {
+    return invoke<DriveInfo[]>('explorer_list_drives');
+  }
+
+  async explorerWatchDir(watchId: string, path: string): Promise<void> {
+    return invoke<void>('explorer_watch_dir', { watchId, path });
+  }
+
+  async explorerUnwatchDir(watchId: string): Promise<void> {
+    return invoke<void>('explorer_unwatch_dir', { watchId });
+  }
+
+  async explorerCopyItems(
+    sources: string[],
+    destDir: string,
+    conflictPolicy: ConflictPolicy,
+  ): Promise<BatchOpResult> {
+    return invoke<BatchOpResult>('explorer_copy_items', {
+      sources,
+      destDir,
+      conflictPolicy,
+    });
+  }
+
+  async explorerMoveItems(
+    sources: string[],
+    destDir: string,
+    conflictPolicy: ConflictPolicy,
+  ): Promise<BatchOpResult> {
+    return invoke<BatchOpResult>('explorer_move_items', {
+      sources,
+      destDir,
+      conflictPolicy,
+    });
+  }
+
+  async explorerRenameItem(from: string, newName: string): Promise<RenameItemResult> {
+    return invoke<RenameItemResult>('explorer_rename_item', { from, newName });
+  }
+
+  async explorerCreateDir(parent: string, name: string): Promise<CreateItemResult> {
+    return invoke<CreateItemResult>('explorer_create_dir', { parent, name });
+  }
+
+  async explorerCreateFile(parent: string, name: string): Promise<CreateItemResult> {
+    return invoke<CreateItemResult>('explorer_create_file', { parent, name });
+  }
+
+  async explorerDeleteItems(targets: string[], permanent: boolean): Promise<BatchOpResult> {
+    return invoke<BatchOpResult>('explorer_delete_items', { targets, permanent });
+  }
+
+  async explorerOpenDefault(path: string): Promise<void> {
+    return invoke<void>('explorer_open_default', { path });
+  }
+
+  async explorerRevealInOs(path: string): Promise<void> {
+    return invoke<void>('explorer_reveal_in_os', { path });
+  }
+
+  async explorerClipboardSet(paths: string[], effect: ClipboardFileEffect): Promise<void> {
+    return invoke<void>('explorer_clipboard_set', { paths, effect });
+  }
+
+  async explorerClipboardGet(): Promise<ClipboardFiles | null> {
+    return invoke<ClipboardFiles | null>('explorer_clipboard_get');
+  }
+
+  async onFsDirChanged(handler: (event: FsDirChangedEvent) => void): Promise<Unsubscribe> {
+    if (!isTauri()) {
+      return () => {};
+    }
+    const unlisten = await listen<FsDirChangedEvent>('fs:dir-changed', (evt) => {
+      handler(evt.payload);
+    });
+    return unlisten;
   }
 }
 

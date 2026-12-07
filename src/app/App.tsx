@@ -7,8 +7,11 @@ import type { AppHealthDto } from '@/contracts/generated';
 import { dispatchCommand } from '@/domain/commands';
 import { LAYOUT_TEMPLATE_IDS, type LayoutTemplateId } from '@/domain/layout';
 import { formatBuildMode } from '@/domain/system/health';
+import { ExplorerPane } from '@/features/explorer';
 import { SplitTreeRenderer } from '@/features/layout';
+import { BackendProvider } from '@/shared/backend/BackendContext';
 import { createTranslator, type TranslationKey } from '@/shared/i18n';
+import { useExplorerStore } from '@/stores/explorerStore';
 import { useLayoutStore } from '@/stores/layoutStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import './App.css';
@@ -89,10 +92,21 @@ export function App({ backend = tauriBackend }: AppProps) {
         }
       });
 
+    backend
+      .explorerListDrives()
+      .then((drives) => {
+        if (active) {
+          useExplorerStore.getState().setDrives(drives);
+        }
+      })
+      .catch(() => {});
+
     return () => {
       active = false;
     };
   }, [backend]);
+
+  const isLiveBackend = Boolean(health);
 
   const statusText = !checkedBackend
     ? t('status.loading')
@@ -104,7 +118,8 @@ export function App({ backend = tauriBackend }: AppProps) {
       : t('status.backendOffline');
 
   return (
-    <div className="app-shell">
+    <BackendProvider api={backend} isLiveBackend={isLiveBackend}>
+      <div className="app-shell">
       <header className="app-toolbar">
         <div className="app-toolbar__left">
           <span className="app-toolbar__brand">{t('app.title')}</span>
@@ -151,7 +166,14 @@ export function App({ backend = tauriBackend }: AppProps) {
       )}
 
       <main className="app-workspace">
-        <SplitTreeRenderer t={t} />
+        <SplitTreeRenderer
+          t={t}
+          renderPaneBody={(paneId, tab) =>
+            tab.activeView === 'explorer' ? (
+              <ExplorerPane paneId={paneId} tab={tab} t={t} />
+            ) : undefined
+          }
+        />
       </main>
 
       <footer className="app-statusbar">
@@ -161,7 +183,8 @@ export function App({ backend = tauriBackend }: AppProps) {
           <span>{t('pane.toggleModeHint')}</span>
         </div>
       </footer>
-    </div>
+      </div>
+    </BackendProvider>
   );
 }
 
