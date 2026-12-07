@@ -3,6 +3,8 @@ import type { DirListing, FileEntry } from '@/contracts/generated';
 import { dispatchCommand } from '@/domain/commands';
 import {
   filterEntries,
+  isValidExplorerDropTarget,
+  resolveExplorerDropOperation,
   sortFileEntries,
   type SortField,
   type SortOrder,
@@ -12,6 +14,7 @@ import { useBackendApi, useIsLiveBackend } from '@/shared/backend/useBackend';
 import type { Translator } from '@/shared/i18n';
 import { useExplorerStore } from '@/stores/explorerStore';
 import { useLayoutStore } from '@/stores/layoutStore';
+import { useUiStore } from '@/stores/uiStore';
 import { AddressBar } from './AddressBar';
 import { ContextMenu, type ContextMenuState } from './ContextMenu';
 import { DriveBar } from './DriveBar';
@@ -19,6 +22,8 @@ import { ConfirmDeleteModal, ConflictModal, CreateItemModal } from './ExplorerMo
 import { FileTable } from './FileTable';
 import { useExplorerActions } from './useExplorerActions';
 import './explorer.css';
+
+const INTERNAL_DRAG_MIME = 'application/x-qterminal-paths';
 
 interface ExplorerPaneProps {
   paneId: PaneId;
@@ -141,9 +146,85 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
     clearCutPaths,
   });
 
+  const syncTerminalIfLive = useCallback(
+    (nextPath: string) => {
+      if (!isLiveBackend || tab.syncLocked) return;
+      const sessionId = tab.terminalSessionId;
+      if (!sessionId || sessionId.startsWith('pending-')) return;
+      void api
+        .terminalSyncCd(sessionId, nextPath, false)
+        .then((res) => {
+          if (res.applied) {
+            useLayoutStore.getState().setTabPendingSyncPath(paneId, tab.id, null);
+          } else if (res.reason === 'busy_foreground') {
+            useLayoutStore.getState().setTabPendingSyncPath(paneId, tab.id, nextPath);
+          }
+        })
+        .catch(() => {});
+    },
+    [api, isLiveBackend, paneId, tab.id, tab.syncLocked, tab.terminalSessionId],
+  );
+
   const navigateTo = useCallback(
-    (nextPath: string) => setTabPath(paneId, nextPath, tab.id),
-    [paneId, setTabPath, tab.id],
+    (nextPath: string) => {
+      setTabPath(paneId, nextPath, tab.id);
+      syncTerminalIfLive(nextPath);
+    },
+    [paneId, setTabPath, syncTerminalIfLive, tab.id],
+  );
+
+  const handleBack = useCallback(() => {
+    navigateBack(paneId, tab.id);
+    const updated = useLayoutStore
+      .getState()
+      .panes[paneId]?.tabs.find((item) => item.id === tab.id);
+    if (updated) syncTerminalIfLive(updated.path);
+  }, [navigateBack, paneId, syncTerminalIfLive, tab.id]);
+
+  const handleForward = useCallback(() => {
+    navigateForward(paneId, tab.id);
+    const updated = useLayoutStore
+      .getState()
+      .panes[paneId]?.tabs.find((item) => item.id === tab.id);
+    if (updated) syncTerminalIfLive(updated.path);
+  }, [navigateForward, paneId, syncTerminalIfLive, tab.id]);
+
+  const handleDropToDir = useCallback(
+    (destDir: string, event: React.DragEvent<HTMLDivElement>) => {
+      useUiStore.getState().setDropHoverPaneId(null);
+      let sources: string[] = [];
+      const raw = event.dataTransfer.getData(INTERNAL_DRAG_MIME);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw) as unknown;
+          if (Array.isArray(parsed)) {
+            sources = parsed.filter((p): p is string => typeof p === 'string');
+          }
+        } catch {
+          // Fallback to uiStore
+        }
+      }
+      if (sources.length === 0) {
+        sources = useUiStore.getState().internalDragPaths ?? [];
+      }
+      useUiStore.getState().setInternalDragPaths(null);
+      if (!isLiveBackend || sources.length === 0) return;
+
+      const op = resolveExplorerDropOperation(sources, destDir, {
+        ctrlKey: event.ctrlKey,
+        shiftKey: event.shiftKey,
+      });
+      if (!isValidExplorerDropTarget(sources, destDir, op)) return;
+
+      const run =
+        op === 'move'
+          ? api.explorerMoveItems(sources, destDir, 'rename')
+          : api.explorerCopyItems(sources, destDir, 'rename');
+      void run
+        .then(() => loadDirectory(tab.path))
+        .catch((err) => setErrorMsg(err instanceof Error ? err.message : String(err)));
+    },
+    [api, isLiveBackend, loadDirectory, tab.path],
   );
 
   const openEntry = useCallback(
@@ -288,7 +369,30 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
   };
 
   return (
-    <div ref={containerRef} className="qt-explorer" tabIndex={0} onKeyDown={handleKeyDown}>
+    <div
+      ref={containerRef}
+      className="qt-explorer"
+      tabIndex={0}
+      onKeyDown={handleKeyDown}
+      onDragOver={(e) => {
+        if (
+          e.dataTransfer.types.includes(INTERNAL_DRAG_MIME) ||
+          useUiStore.getState().internalDragPaths !== null
+        ) {
+          e.preventDefault();
+          useUiStore.getState().setDropHoverPaneId(paneId);
+        }
+      }}
+      onDragLeave={() => {
+        if (useUiStore.getState().dropHoverPaneId === paneId) {
+          useUiStore.getState().setDropHoverPaneId(null);
+        }
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        handleDropToDir(tab.path, e);
+      }}
+    >
       <DriveBar
         drives={drives}
         favorites={favorites}
@@ -306,8 +410,8 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
         onStartEdit={() => setEditingAddress(true)}
         onCancelEdit={() => setEditingAddress(false)}
         onNavigate={navigateTo}
-        onBack={() => navigateBack(paneId, tab.id)}
-        onForward={() => navigateForward(paneId, tab.id)}
+        onBack={handleBack}
+        onForward={handleForward}
         onUp={() => {
           if (listing?.parentPath) navigateTo(listing.parentPath);
         }}
@@ -356,6 +460,21 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
             setSelectedPaths(new Set([entry.path]));
           }
           setContextMenu({ x: event.clientX, y: event.clientY, targetEntry: entry });
+        }}
+        onRowDragStart={(entry, event) => {
+          const dragPaths = selectedPaths.has(entry.path)
+            ? Array.from(selectedPaths)
+            : [entry.path];
+          event.dataTransfer.setData(INTERNAL_DRAG_MIME, JSON.stringify(dragPaths));
+          event.dataTransfer.effectAllowed = 'copyMove';
+          useUiStore.getState().setInternalDragPaths(dragPaths);
+        }}
+        onRowDragEnd={() => {
+          useUiStore.getState().setInternalDragPaths(null);
+          useUiStore.getState().setDropHoverPaneId(null);
+        }}
+        onFolderDrop={(folderPath, event) => {
+          handleDropToDir(folderPath, event);
         }}
         onCommitRename={(entry, newName) => {
           setRenamingPath(null);

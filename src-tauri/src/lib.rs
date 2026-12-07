@@ -4,11 +4,13 @@ mod state;
 
 use std::sync::Arc;
 
+use qterminal_protocol::ElevatedHelperDisconnectedEvent;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 use crate::state::AppState;
 
 const FS_DIR_CHANGED_EVENT: &str = "fs:dir-changed";
+const ELEVATED_HELPER_DISCONNECTED_EVENT: &str = "elevated-helper:disconnected";
 
 /// In Release builds, disable WebView2 browser accelerator keys so Edge shortcuts
 /// (Ctrl+Shift+P, Ctrl+Shift+T, Ctrl+W, Ctrl+Tab, Alt+Arrows, F5, F7) reach our
@@ -25,10 +27,22 @@ pub fn run() -> tauri::Result<()> {
             protocol_icon::handle_icon_request,
         )
         .setup(|app| {
-            let emitter = app.handle().clone();
-            let app_state = AppState::bootstrap(Arc::new(move |evt| {
-                let _ = emitter.emit(FS_DIR_CHANGED_EVENT, evt);
-            }));
+            let fs_emitter = app.handle().clone();
+            let helper_emitter = app.handle().clone();
+            let app_state = AppState::bootstrap(
+                Arc::new(move |evt| {
+                    let _ = fs_emitter.emit(FS_DIR_CHANGED_EVENT, evt);
+                }),
+                Arc::new(move |reason, affected_session_ids| {
+                    let _ = helper_emitter.emit(
+                        ELEVATED_HELPER_DISCONNECTED_EVENT,
+                        ElevatedHelperDisconnectedEvent {
+                            reason,
+                            affected_session_ids,
+                        },
+                    );
+                }),
+            );
             app.manage(app_state);
 
             let _main_window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
@@ -60,6 +74,8 @@ pub fn run() -> tauri::Result<()> {
             commands::terminal::terminal_write,
             commands::terminal::terminal_resize,
             commands::terminal::terminal_kill,
+            commands::terminal::terminal_sync_cd,
+            commands::terminal::terminal_format_drop_paths,
         ])
         .run(tauri::generate_context!())
 }

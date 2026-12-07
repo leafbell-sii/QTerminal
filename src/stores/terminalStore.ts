@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ShellProfile } from '@/contracts/generated';
+import type { PromptState, ShellProfile } from '@/contracts/generated';
 import type { PaneId } from '@/domain/layout';
 
 export interface TerminalSessionMeta {
@@ -9,6 +9,7 @@ export interface TerminalSessionMeta {
   elevated: boolean;
   status: 'running' | 'exited';
   exitCode: number | null;
+  promptState: PromptState;
 }
 
 export interface TerminalStoreState {
@@ -17,7 +18,8 @@ export interface TerminalStoreState {
   broadcastExcludedPaneIds: Record<PaneId, boolean>;
 
   setProfiles: (profiles: ShellProfile[]) => void;
-  registerSession: (meta: Omit<TerminalSessionMeta, 'status' | 'exitCode'>) => void;
+  registerSession: (meta: Omit<TerminalSessionMeta, 'status' | 'exitCode' | 'promptState'>) => void;
+  setSessionPromptState: (sessionId: string, promptState: PromptState) => void;
   markSessionExited: (sessionId: string, exitCode: number | null) => void;
   removeSession: (sessionId: string) => void;
   toggleBroadcastPaneExcluded: (paneId: PaneId) => void;
@@ -39,9 +41,25 @@ export const useTerminalStore = create<TerminalStoreState>((set) => ({
           ...meta,
           status: 'running',
           exitCode: null,
+          promptState: 'idle',
         },
       },
     })),
+
+  setSessionPromptState: (sessionId, promptState) =>
+    set((state) => {
+      const existing = state.sessions[sessionId];
+      if (!existing || existing.promptState === promptState) return state;
+      return {
+        sessions: {
+          ...state.sessions,
+          [sessionId]: {
+            ...existing,
+            promptState,
+          },
+        },
+      };
+    }),
 
   markSessionExited: (sessionId, exitCode) =>
     set((state) => {

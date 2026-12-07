@@ -4,6 +4,8 @@ import { useUiStore } from '@/stores/uiStore';
 
 export interface CommandRegistryOptions {
   onTerminateSession?: (sessionId: string) => void;
+  onSyncPending?: (paneId: string, tabId: string, sessionId: string, targetPath: string) => void;
+  onInsertPaths?: (sessionId: string, paths: string[]) => void;
 }
 
 /**
@@ -12,7 +14,7 @@ export interface CommandRegistryOptions {
  * through these identical CommandIds.
  */
 export function registerCoreCommands(options: CommandRegistryOptions = {}): () => void {
-  const { onTerminateSession } = options;
+  const { onTerminateSession, onSyncPending, onInsertPaths } = options;
 
   const terminateIfLive = (sessionId: string | null | undefined) => {
     if (sessionId && !sessionId.startsWith('pending-')) {
@@ -61,6 +63,36 @@ export function registerCoreCommands(options: CommandRegistryOptions = {}): () =
     }),
     commandBus.register('sync.toggleLock', ({ paneId }) => {
       useLayoutStore.getState().toggleSyncLock(paneId);
+    }),
+    commandBus.register('sync.applyPending', ({ paneId }) => {
+      const state = useLayoutStore.getState();
+      const targetId = paneId ?? state.focusedPaneId;
+      const activeTab = getActiveTab(state.panes[targetId]);
+      if (
+        activeTab &&
+        activeTab.pendingSyncPath &&
+        activeTab.terminalSessionId &&
+        !activeTab.terminalSessionId.startsWith('pending-')
+      ) {
+        onSyncPending?.(
+          targetId,
+          activeTab.id,
+          activeTab.terminalSessionId,
+          activeTab.pendingSyncPath,
+        );
+      }
+    }),
+    commandBus.register('terminal.insertPaths', ({ paneId, paths }) => {
+      const state = useLayoutStore.getState();
+      const activeTab = getActiveTab(state.panes[paneId]);
+      if (
+        activeTab &&
+        activeTab.terminalSessionId &&
+        !activeTab.terminalSessionId.startsWith('pending-') &&
+        paths.length > 0
+      ) {
+        onInsertPaths?.(activeTab.terminalSessionId, paths);
+      }
     }),
     commandBus.register('terminal.toggleBroadcast', () => {
       useLayoutStore.getState().toggleBroadcast();

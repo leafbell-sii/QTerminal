@@ -2,8 +2,9 @@ use std::sync::Arc;
 
 use qterminal_core::TerminalManager;
 use qterminal_protocol::{
-    AppError, AppErrorCode, AppResult, PtyStreamEvent, ShellProfile, TerminalSpawnRequest,
-    TerminalSpawnResponse,
+    AppError, AppErrorCode, AppResult, PtyStreamEvent, ShellProfile,
+    TerminalFormatDropPathsResponse, TerminalSpawnRequest, TerminalSpawnResponse,
+    TerminalSyncCdResponse,
 };
 use tauri::ipc::Channel;
 use tauri::State;
@@ -65,4 +66,27 @@ pub fn terminal_resize(
 #[tauri::command]
 pub fn terminal_kill(state: State<'_, AppState>, session_id: String) -> AppResult<()> {
     state.terminal_manager.kill(&session_id)
+}
+
+#[tauri::command]
+pub fn terminal_sync_cd(
+    state: State<'_, AppState>,
+    session_id: String,
+    target_win_path: String,
+    force: Option<bool>,
+) -> AppResult<TerminalSyncCdResponse> {
+    state
+        .terminal_manager
+        .sync_cd(&session_id, &target_win_path, force.unwrap_or(false))
+}
+
+#[tauri::command]
+pub fn terminal_format_drop_paths(
+    state: State<'_, AppState>,
+    session_id: String,
+    win_paths: Vec<String>,
+) -> AppResult<TerminalFormatDropPathsResponse> {
+    state
+        .terminal_manager
+        .format_drop_paths(&session_id, &win_paths)
 }

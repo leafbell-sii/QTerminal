@@ -7,8 +7,11 @@ import { decodeBase64ToBytes } from '@/shared/utils/base64';
 import { useLayoutStore } from '@/stores/layoutStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useTerminalStore } from '@/stores/terminalStore';
+import { useUiStore } from '@/stores/uiStore';
 import { terminalPool } from './TerminalInstancePool';
 import './terminal.css';
+
+const INTERNAL_DRAG_MIME = 'application/x-qterminal-paths';
 
 interface TerminalPaneProps {
   paneId: PaneId;
@@ -69,11 +72,33 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
           cols: DEFAULT_COLS,
           rows: DEFAULT_ROWS,
           elevated: tab.elevated,
-          enableOscSync: false,
+          enableOscSync: true,
         },
         (event) => {
           if (event.type === 'output') {
             terminalPool.writeOutput(response.sessionId, decodeBase64ToBytes(event.dataBase64));
+          } else if (event.type === 'cwdChanged') {
+            useLayoutStore.getState().setTabPathFromTerminal(paneId, tab.id, event.winPath);
+          } else if (event.type === 'promptState') {
+            useTerminalStore.getState().setSessionPromptState(response.sessionId, event.state);
+            if (event.state === 'idle') {
+              const latestTab = useLayoutStore
+                .getState()
+                .panes[paneId]?.tabs.find((item) => item.id === tab.id);
+              if (latestTab && !latestTab.syncLocked && latestTab.pendingSyncPath) {
+                const pendingPath = latestTab.pendingSyncPath;
+                void api
+                  .terminalSyncCd(response.sessionId, pendingPath, false)
+                  .then((syncRes) => {
+                    if (syncRes.applied) {
+                      useLayoutStore
+                        .getState()
+                        .setTabPendingSyncPath(paneId, tab.id, null);
+                    }
+                  })
+                  .catch(() => {});
+              }
+            }
           } else if (event.type === 'exited') {
             useTerminalStore.getState().markSessionExited(response.sessionId, event.exitCode);
           }
@@ -89,15 +114,21 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
 
       useLayoutStore.getState().setTabTerminalSession(paneId, tab.id, response.sessionId);
     } catch (err) {
-      const detail =
-        err && typeof err === 'object' && 'detail' in err && typeof err.detail === 'string'
-          ? err.detail
-          : String(err);
-      setSpawnError(detail);
+      const appErr =
+        err && typeof err === 'object' && 'code' in err
+          ? (err as { code?: string; detail?: string })
+          : null;
+      if (appErr?.code === 'UAC_CANCELLED') {
+        setSpawnError(t('error.uacCancelled'));
+      } else if (appErr?.code === 'ELEVATED_HELPER_UNAVAILABLE') {
+        setSpawnError(appErr.detail ? `${t('error.elevatedHelperUnavailable')} (${appErr.detail})` : t('error.elevatedHelperUnavailable'));
+      } else {
+        setSpawnError(appErr?.detail ?? String(err));
+      }
     } finally {
       spawningRef.current = false;
     }
-  }, [api, isLiveBackend, paneId, resolvedProfileId, tab.elevated, tab.id, tab.path]);
+  }, [api, isLiveBackend, paneId, resolvedProfileId, t, tab.elevated, tab.id, tab.path]);
 
   // Spawn real ConPTY session lazily when terminal tab has no live session yet.
   useEffect(() => {
@@ -205,8 +236,67 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
     );
   }
 
+  const handleDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    const hasInternal =
+      event.dataTransfer.types.includes(INTERNAL_DRAG_MIME) ||
+      useUiStore.getState().internalDragPaths !== null;
+    if (!hasInternal || !activeSessionId) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    useUiStore.getState().setDropHoverPaneId(paneId);
+  };
+
+  const handleDragLeave = () => {
+    if (useUiStore.getState().dropHoverPaneId === paneId) {
+      useUiStore.getState().setDropHoverPaneId(null);
+    }
+  };
+
+  const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    useUiStore.getState().setDropHoverPaneId(null);
+    if (!activeSessionId) return;
+
+    let droppedPaths: string[] = [];
+    const raw = event.dataTransfer.getData(INTERNAL_DRAG_MIME);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed)) {
+          droppedPaths = parsed.filter((p): p is string => typeof p === 'string');
+        }
+      } catch {
+        // Fallback to uiStore internalDragPaths
+      }
+    }
+    if (droppedPaths.length === 0) {
+      droppedPaths = useUiStore.getState().internalDragPaths ?? [];
+    }
+    useUiStore.getState().setInternalDragPaths(null);
+
+    if (droppedPaths.length === 0) return;
+    void api
+      .terminalFormatDropPaths(activeSessionId, droppedPaths)
+      .then((res) => {
+        if (res.escapedText) {
+          return api.terminalWrite([activeSessionId], res.escapedText);
+        }
+        return undefined;
+      })
+      .then(() => {
+        terminalPool.focus(activeSessionId);
+      })
+      .catch(() => {});
+  };
+
   return (
-    <div className="qt-terminal-pane" onPointerDown={() => activeSessionId && terminalPool.focus(activeSessionId)}>
+    <div
+      className="qt-terminal-pane"
+      onPointerDown={() => activeSessionId && terminalPool.focus(activeSessionId)}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
       {spawnError && (
         <div className="qt-terminal-banner qt-terminal-banner--error" role="alert">
           <span>{spawnError}</span>

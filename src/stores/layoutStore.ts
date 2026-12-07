@@ -102,6 +102,8 @@ export interface LayoutStoreState {
   toggleKeepAlive: (paneId?: PaneId) => void;
   toggleBroadcast: () => void;
   setTabPath: (paneId: PaneId, path: string, tabId?: TabId) => void;
+  setTabPathFromTerminal: (paneId: PaneId, tabId: TabId, path: string) => void;
+  setTabPendingSyncPath: (paneId: PaneId, tabId: TabId, pendingSyncPath: string | null) => void;
   setTabTerminalSession: (paneId: PaneId, tabId: TabId, sessionId: string | null) => void;
   setTabShellProfile: (
     paneId: PaneId,
@@ -417,6 +419,52 @@ export const useLayoutStore = create<LayoutStoreState>((set) => ({
                 historyIndex: nextHistory.length - 1,
               };
             }),
+          },
+        },
+      };
+    }),
+
+  setTabPathFromTerminal: (paneId, tabId, path) =>
+    set((state) => {
+      const pane = state.panes[paneId];
+      if (!pane) return state;
+      return {
+        panes: {
+          ...state.panes,
+          [paneId]: {
+            ...pane,
+            tabs: pane.tabs.map((tab) => {
+              if (tab.id !== tabId || tab.syncLocked) return tab;
+              if (tab.path.toLowerCase() === path.toLowerCase() && tab.pendingSyncPath === null) {
+                return tab;
+              }
+              const truncated = [...tab.history.slice(0, tab.historyIndex + 1), path];
+              const nextHistory = truncated.length > 100 ? truncated.slice(-100) : truncated;
+              return {
+                ...tab,
+                path,
+                history: nextHistory,
+                historyIndex: nextHistory.length - 1,
+                pendingSyncPath: null,
+              };
+            }),
+          },
+        },
+      };
+    }),
+
+  setTabPendingSyncPath: (paneId, tabId, pendingSyncPath) =>
+    set((state) => {
+      const pane = state.panes[paneId];
+      if (!pane) return state;
+      return {
+        panes: {
+          ...state.panes,
+          [paneId]: {
+            ...pane,
+            tabs: pane.tabs.map((tab) =>
+              tab.id === tabId ? { ...tab, pendingSyncPath } : tab,
+            ),
           },
         },
       };

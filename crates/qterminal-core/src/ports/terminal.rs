@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use qterminal_protocol::{AppResult, PtyStreamEvent, ShellProfile};
+use qterminal_protocol::{AppResult, PtyStreamEvent, ShellKind, ShellProfile};
 
 use crate::terminal::SpawnCommandSpec;
 
@@ -23,4 +23,9 @@ pub trait PtyTransportPort: Send + Sync {
 
 pub trait ShellDiscoveryPort: Send + Sync {
     fn discover_shells(&self) -> Vec<ShellProfile>;
+}
+
+/// Provides paths to non-invasive, read-only shell init scripts for OSC CWD/prompt sync.
+pub trait ShellInitPort: Send + Sync {
+    fn ensure_init_script(&self, kind: ShellKind) -> Option<String>;
 }

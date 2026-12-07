@@ -5,6 +5,7 @@ import { attachKeybindingRouter } from '@/app/keybindingRouter';
 import type { BackendApi } from '@/contracts/backendApi';
 import type { AppHealthDto } from '@/contracts/generated';
 import { dispatchCommand } from '@/domain/commands';
+import { isValidExplorerDropTarget, resolveExplorerDropOperation } from '@/domain/explorer';
 import { LAYOUT_TEMPLATE_IDS, type LayoutTemplateId } from '@/domain/layout';
 import { formatBuildMode } from '@/domain/system/health';
 import { resolveBroadcastTargets } from '@/domain/terminal';
@@ -14,9 +15,10 @@ import { ShellMenuPopover, TerminalPane, terminalPool } from '@/features/termina
 import { BackendProvider } from '@/shared/backend/BackendContext';
 import { createTranslator, type TranslationKey } from '@/shared/i18n';
 import { useExplorerStore } from '@/stores/explorerStore';
-import { useLayoutStore } from '@/stores/layoutStore';
+import { getActiveTab, useLayoutStore } from '@/stores/layoutStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useTerminalStore } from '@/stores/terminalStore';
+import { useUiStore } from '@/stores/uiStore';
 import './App.css';
 
 interface AppProps {
@@ -45,6 +47,8 @@ export function App({ backend = tauriBackend }: AppProps) {
   const panes = useLayoutStore((state) => state.panes);
   const terminalSessions = useTerminalStore((state) => state.sessions);
   const broadcastExcludedPaneIds = useTerminalStore((state) => state.broadcastExcludedPaneIds);
+  const noticeBanner = useUiStore((state) => state.noticeBanner);
+  const setNoticeBanner = useUiStore((state) => state.setNoticeBanner);
 
   const [health, setHealth] = useState<AppHealthDto | null>(null);
   const [checkedBackend, setCheckedBackend] = useState(false);
@@ -91,6 +95,30 @@ export function App({ backend = tauriBackend }: AppProps) {
         terminalPool.destroy(sessionId);
         useTerminalStore.getState().removeSession(sessionId);
       },
+      onSyncPending: (paneId, tabId, sessionId, targetPath) => {
+        void backend
+          .terminalSyncCd(sessionId, targetPath, false)
+          .then((res) => {
+            if (res.applied) {
+              useLayoutStore.getState().setTabPendingSyncPath(paneId, tabId, null);
+            }
+          })
+          .catch(() => {});
+      },
+      onInsertPaths: (sessionId, paths) => {
+        void backend
+          .terminalFormatDropPaths(sessionId, paths)
+          .then((res) => {
+            if (res.escapedText) {
+              return backend.terminalWrite([sessionId], res.escapedText);
+            }
+            return undefined;
+          })
+          .then(() => {
+            terminalPool.focus(sessionId);
+          })
+          .catch(() => {});
+      },
     });
     const detachKeybindings = attachKeybindingRouter();
     return () => {
@@ -98,6 +126,89 @@ export function App({ backend = tauriBackend }: AppProps) {
       unregisterCommands();
     };
   }, [backend]);
+
+  // Listen for elevated helper disconnection and external Windows Explorer Drag & Drop.
+  useEffect(() => {
+    if (!isTauriRuntime() && backend === tauriBackend) {
+      return;
+    }
+    let active = true;
+    const unlisteners: Array<() => void> = [];
+
+    void backend
+      .onElevatedHelperDisconnected((evt) => {
+        if (!active) return;
+        useUiStore.getState().setNoticeBanner({
+          kind: 'error',
+          message: t('terminal.helperDisconnected', { count: evt.affectedSessionIds.length }),
+        });
+      })
+      .then((unsub) => {
+        if (active) unlisteners.push(unsub);
+        else unsub();
+      })
+      .catch(() => {});
+
+    void backend
+      .onExternalDragDrop((evt) => {
+        if (!active) return;
+        if (evt.type === 'leave') {
+          useUiStore.getState().setDropHoverPaneId(null);
+          return;
+        }
+        const hitEl = document.elementFromPoint(evt.x, evt.y);
+        const paneEl = hitEl?.closest<HTMLElement>('[data-pane-id]');
+        const targetPaneId = paneEl?.dataset.paneId ?? null;
+
+        if (evt.type !== 'drop') {
+          useUiStore.getState().setDropHoverPaneId(targetPaneId);
+          return;
+        }
+
+        useUiStore.getState().setDropHoverPaneId(null);
+        if (!targetPaneId || evt.paths.length === 0) return;
+
+        const pane = useLayoutStore.getState().panes[targetPaneId];
+        const activeTab = getActiveTab(pane);
+        if (!activeTab) return;
+
+        if (activeTab.activeView === 'terminal') {
+          dispatchCommand('terminal.insertPaths', { paneId: targetPaneId, paths: evt.paths });
+          return;
+        }
+
+        const folderEl = hitEl?.closest<HTMLElement>('[data-folder-path]');
+        const destDir = folderEl?.dataset.folderPath ?? activeTab.path;
+        const op = resolveExplorerDropOperation(evt.paths, destDir, {
+          ctrlKey: false,
+          shiftKey: false,
+        });
+        if (!isValidExplorerDropTarget(evt.paths, destDir, op)) return;
+
+        const run =
+          op === 'move'
+            ? backend.explorerMoveItems(evt.paths, destDir, 'rename')
+            : backend.explorerCopyItems(evt.paths, destDir, 'rename');
+        void run.catch((err) => {
+          useUiStore.getState().setNoticeBanner({
+            kind: 'error',
+            message: err instanceof Error ? err.message : String(err),
+          });
+        });
+      })
+      .then((unsub) => {
+        if (active) unlisteners.push(unsub);
+        else unsub();
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      for (const unsub of unlisteners) {
+        unsub();
+      }
+    };
+  }, [backend, t]);
 
   useEffect(() => {
     let active = true;
@@ -199,6 +310,24 @@ export function App({ backend = tauriBackend }: AppProps) {
       {broadcastEnabled && (
         <div className="app-broadcast-banner" role="alert">
           {t('broadcast.banner', { count: broadcastTargetCount })}
+        </div>
+      )}
+
+      {noticeBanner && (
+        <div
+          className={`app-notice-banner ${
+            noticeBanner.kind === 'error' ? 'app-notice-banner--error' : ''
+          }`}
+          role="status"
+        >
+          <span>{noticeBanner.message}</span>
+          <button
+            type="button"
+            className="app-notice-banner__close"
+            onClick={() => setNoticeBanner(null)}
+          >
+            ✕
+          </button>
         </div>
       )}
 

@@ -68,7 +68,20 @@ export function PaneHeader({
         </span>
 
         {tab.elevated && (
-          <span className="qt-elevated-pill">{t('pane.elevatedBadge')}</span>
+          <span className="qt-elevated-pill" title={t('terminal.runAsAdminHint')}>
+            🛡 {t('pane.elevatedBadge')}
+          </span>
+        )}
+
+        {tab.pendingSyncPath && (
+          <button
+            type="button"
+            className="qt-sync-pending-pill"
+            title={t('pane.syncPendingHint', { path: tab.pendingSyncPath })}
+            onClick={() => dispatchCommand('sync.applyPending', { paneId })}
+          >
+            ⏳ {t('pane.syncPendingBadge')}
+          </button>
         )}
       </div>
 

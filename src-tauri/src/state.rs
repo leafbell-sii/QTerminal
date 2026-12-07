@@ -2,8 +2,9 @@ use std::sync::Arc;
 
 use qterminal_core::{ExplorerService, SystemService, TerminalManager};
 use qterminal_infra::{
-    DirChangedCallback, FsAdapter, IconCacheAdapter, LocalConPtyTransport, ShellDiscoveryAdapter,
-    WatcherAdapter, WinClipboardAdapter, WindowsRuntimeInfoAdapter,
+    DirChangedCallback, DisconnectCallback, ElevatedPipeTransport, FsAdapter, IconCacheAdapter,
+    LocalConPtyTransport, ShellDiscoveryAdapter, ShellInitAdapter, WatcherAdapter,
+    WinClipboardAdapter, WindowsRuntimeInfoAdapter,
 };
 
 pub struct AppState {
@@ -13,7 +14,10 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn bootstrap(on_dir_changed: DirChangedCallback) -> Self {
+    pub fn bootstrap(
+        on_dir_changed: DirChangedCallback,
+        on_helper_disconnected: DisconnectCallback,
+    ) -> Self {
         let runtime_info = Arc::new(WindowsRuntimeInfoAdapter::new());
         let explorer_service = Arc::new(ExplorerService::new(
             Arc::new(FsAdapter::new()),
@@ -21,10 +25,15 @@ impl AppState {
             Arc::new(WatcherAdapter::new(on_dir_changed)),
             Arc::new(IconCacheAdapter::new()),
         ));
-        let terminal_manager = Arc::new(TerminalManager::new(
-            Arc::new(ShellDiscoveryAdapter::new()),
-            Arc::new(LocalConPtyTransport::new()),
-        ));
+        let elevated_transport = Arc::new(ElevatedPipeTransport::new(Some(on_helper_disconnected)));
+        let terminal_manager = Arc::new(
+            TerminalManager::new(
+                Arc::new(ShellDiscoveryAdapter::new()),
+                Arc::new(LocalConPtyTransport::new()),
+            )
+            .with_elevated_transport(elevated_transport)
+            .with_shell_init(Arc::new(ShellInitAdapter::resolve_default())),
+        );
         Self {
             system_service: SystemService::new(runtime_info),
             explorer_service,

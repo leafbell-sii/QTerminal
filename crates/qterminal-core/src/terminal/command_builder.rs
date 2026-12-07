@@ -4,6 +4,8 @@ use qterminal_protocol::{
     AppError, AppErrorCode, AppResult, ShellKind, ShellProfile, TerminalSpawnRequest,
 };
 
+use crate::terminal::wsl_path::WslPathTranslator;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpawnCommandSpec {
     pub executable: String,
@@ -14,10 +16,21 @@ pub struct SpawnCommandSpec {
     pub rows: u16,
 }
 
-/// Builds a normalized command specification from a `ShellProfile` and spawn request.
+/// Builds a normalized command specification from a `ShellProfile` and spawn request
+/// without shell-init OSC injection.
 pub fn build_spawn_command(
     profile: &ShellProfile,
     request: &TerminalSpawnRequest,
+) -> AppResult<SpawnCommandSpec> {
+    build_spawn_command_with_init(profile, request, None)
+}
+
+/// Builds a normalized command specification, optionally injecting non-invasive
+/// OSC 9;9 / OSC 7 / OSC 133 shell integration arguments when `request.enable_osc_sync` is true.
+pub fn build_spawn_command_with_init(
+    profile: &ShellProfile,
+    request: &TerminalSpawnRequest,
+    init_script_path: Option<&str>,
 ) -> AppResult<SpawnCommandSpec> {
     if request.cols == 0 || request.rows == 0 {
         return Err(
@@ -59,10 +72,17 @@ pub fn build_spawn_command(
         }
     }
 
+    if request.enable_osc_sync {
+        apply_osc_init_args(profile, &mut args, init_script_path);
+    }
+
     let mut env = BTreeMap::new();
     env.insert("TERM".to_string(), "xterm-256color".to_string());
     env.insert("COLORTERM".to_string(), "truecolor".to_string());
     env.insert("QTERMINAL".to_string(), "1".to_string());
+    if let Some(distro) = &profile.wsl_distro {
+        env.insert("QTERMINAL_WSL_DISTRO".to_string(), distro.clone());
+    }
 
     for (k, v) in &profile.env {
         env.insert(k.clone(), v.clone());
@@ -81,6 +101,57 @@ pub fn build_spawn_command(
         cols: request.cols,
         rows: request.rows,
     })
+}
+
+fn apply_osc_init_args(
+    profile: &ShellProfile,
+    args: &mut Vec<String>,
+    init_script_path: Option<&str>,
+) {
+    match profile.kind {
+        ShellKind::Pwsh | ShellKind::WindowsPowershell => {
+            if let Some(script) = init_script_path {
+                let escaped = script.replace('\'', "''");
+                if !args.iter().any(|a| a.eq_ignore_ascii_case("-NoExit")) {
+                    args.push("-NoExit".to_string());
+                }
+                args.push("-Command".to_string());
+                args.push(format!(". '{escaped}'"));
+            }
+        }
+        ShellKind::Cmd => {
+            if !args.iter().any(|a| a.eq_ignore_ascii_case("/K")) {
+                args.push("/K".to_string());
+                args.push(
+                    "prompt $E]9;9;$P$E\\$E]133;A$E\\$P$G$E]133;B$E\\".to_string(),
+                );
+            }
+        }
+        ShellKind::GitBash => {
+            if let Some(script) = init_script_path {
+                let posix = WslPathTranslator::win_to_git_bash(script);
+                // Replace `--login` with `--rcfile <init> -i` because bash ignores `--rcfile`
+                // when `--login` is passed; our init script sources ~/.bash_profile / ~/.bashrc.
+                args.retain(|a| a != "--login" && a != "-l");
+                args.push("--rcfile".to_string());
+                args.push(posix);
+                if !args.iter().any(|a| a == "-i") {
+                    args.push("-i".to_string());
+                }
+            }
+        }
+        ShellKind::Wsl => {
+            if let Some(script) = init_script_path {
+                let wsl_script = WslPathTranslator::win_to_wsl(script);
+                args.push("--".to_string());
+                args.push("bash".to_string());
+                args.push("--rcfile".to_string());
+                args.push(wsl_script);
+                args.push("-i".to_string());
+            }
+        }
+        ShellKind::Custom => {}
+    }
 }
 
 #[cfg(test)]

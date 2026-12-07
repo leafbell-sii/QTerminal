@@ -47,14 +47,14 @@ export function ShellMenuPopover({ paneId, tab, t }: ShellMenuPopoverProps) {
     return null;
   }
 
-  const handleSelectProfile = (profile: ShellProfile) => {
+  const handleSelectProfile = (profile: ShellProfile, elevated: boolean) => {
     const oldSessionId = tab.terminalSessionId;
     if (oldSessionId && !oldSessionId.startsWith('pending-')) {
       void api.terminalKill(oldSessionId).catch(() => {});
       terminalPool.destroy(oldSessionId);
       useTerminalStore.getState().removeSession(oldSessionId);
     }
-    useLayoutStore.getState().setTabShellProfile(paneId, tab.id, profile.id, false);
+    useLayoutStore.getState().setTabShellProfile(paneId, tab.id, profile.id, elevated);
     closeShellMenu();
   };
 
@@ -67,16 +67,29 @@ export function ShellMenuPopover({ paneId, tab, t }: ShellMenuPopoverProps) {
           const isActive =
             tab.shellProfileId === profile.id || `auto:${tab.shellProfileId}` === profile.id;
           return (
-            <button
+            <div
               key={profile.id}
-              type="button"
-              role="menuitem"
-              className={`qt-shell-menu__item ${isActive ? 'qt-shell-menu__item--active' : ''}`}
-              onClick={() => handleSelectProfile(profile)}
+              className={`qt-shell-menu__row ${isActive ? 'qt-shell-menu__row--active' : ''}`}
             >
-              <span className="qt-shell-menu__name">{profile.name}</span>
-              <span className="qt-shell-menu__kind">{profile.kind}</span>
-            </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={`qt-shell-menu__item ${isActive && !tab.elevated ? 'qt-shell-menu__item--active' : ''}`}
+                onClick={() => handleSelectProfile(profile, false)}
+              >
+                <span className="qt-shell-menu__name">{profile.name}</span>
+                <span className="qt-shell-menu__kind">{profile.kind}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={`qt-shell-menu__admin-btn ${isActive && tab.elevated ? 'qt-shell-menu__admin-btn--active' : ''}`}
+                title={t('terminal.runAsAdminHint')}
+                onClick={() => handleSelectProfile(profile, true)}
+              >
+                🛡 {t('terminal.runAsAdmin')}
+              </button>
+            </div>
           );
         })
       )}

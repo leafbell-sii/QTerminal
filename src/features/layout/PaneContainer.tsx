@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { PaneId, PaneTab } from '@/domain/layout';
 import type { Translator } from '@/shared/i18n';
 import { getActiveTab, useLayoutStore } from '@/stores/layoutStore';
+import { useUiStore } from '@/stores/uiStore';
 import { PaneHeader } from './PaneHeader';
 import { PaneTabBar } from './PaneTabBar';
 
@@ -19,6 +20,7 @@ export function PaneContainer({ paneId, paneIndex, renderPaneBody, t }: PaneCont
   const focusPane = useLayoutStore((state) => state.focusPane);
   const selectTab = useLayoutStore((state) => state.selectTab);
   const toggleKeepAlive = useLayoutStore((state) => state.toggleKeepAlive);
+  const isDropHover = useUiStore((state) => state.dropHoverPaneId === paneId);
 
   const activeTab = getActiveTab(pane);
   if (!pane || !activeTab) {
@@ -31,7 +33,7 @@ export function PaneContainer({ paneId, paneIndex, renderPaneBody, t }: PaneCont
 
   return (
     <section
-      className={`qt-pane ${isFocused ? 'qt-pane--focused' : ''}`}
+      className={`qt-pane ${isFocused ? 'qt-pane--focused' : ''} ${isDropHover ? 'qt-pane--drop-target' : ''}`}
       data-pane-id={paneId}
       data-view-mode={activeTab.activeView}
       onPointerDown={() => focusPane(paneId)}

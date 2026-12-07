@@ -15,6 +15,7 @@ export interface CommandPayloadMap {
   'tab.close': { paneId?: PaneId; tabId?: TabId };
   'tab.cycle': { paneId?: PaneId; direction: 'next' | 'prev' };
   'sync.toggleLock': { paneId?: PaneId };
+  'sync.applyPending': { paneId?: PaneId };
   'terminal.toggleBroadcast': undefined;
   'terminal.openShellMenu': { paneId?: PaneId };
   'terminal.copy': { paneId?: PaneId };

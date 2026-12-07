@@ -1,6 +1,7 @@
 import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { BackendApi, Unsubscribe } from '@/contracts/backendApi';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
+import type { BackendApi, ExternalDragDropEvent, Unsubscribe } from '@/contracts/backendApi';
 import type {
   AppHealthDto,
   BatchOpResult,
@@ -10,12 +11,15 @@ import type {
   CreateItemResult,
   DirListing,
   DriveInfo,
+  ElevatedHelperDisconnectedEvent,
   FsDirChangedEvent,
   PtyStreamEvent,
   RenameItemResult,
   ShellProfile,
+  TerminalFormatDropPathsResponse,
   TerminalSpawnRequest,
   TerminalSpawnResponse,
+  TerminalSyncCdResponse,
 } from '@/contracts/generated';
 import { buildIconUrl } from './iconUrl';
 
@@ -132,12 +136,78 @@ export class TauriBackend implements BackendApi {
     return invoke<void>('terminal_kill', { sessionId });
   }
 
+  async terminalSyncCd(
+    sessionId: string,
+    targetWinPath: string,
+    force = false,
+  ): Promise<TerminalSyncCdResponse> {
+    return invoke<TerminalSyncCdResponse>('terminal_sync_cd', {
+      sessionId,
+      targetWinPath,
+      force,
+    });
+  }
+
+  async terminalFormatDropPaths(
+    sessionId: string,
+    winPaths: string[],
+  ): Promise<TerminalFormatDropPathsResponse> {
+    return invoke<TerminalFormatDropPathsResponse>('terminal_format_drop_paths', {
+      sessionId,
+      winPaths,
+    });
+  }
+
   async onFsDirChanged(handler: (event: FsDirChangedEvent) => void): Promise<Unsubscribe> {
     if (!isTauri()) {
       return () => {};
     }
     const unlisten = await listen<FsDirChangedEvent>('fs:dir-changed', (evt) => {
       handler(evt.payload);
+    });
+    return unlisten;
+  }
+
+  async onElevatedHelperDisconnected(
+    handler: (event: ElevatedHelperDisconnectedEvent) => void,
+  ): Promise<Unsubscribe> {
+    if (!isTauri()) {
+      return () => {};
+    }
+    const unlisten = await listen<ElevatedHelperDisconnectedEvent>(
+      'elevated-helper:disconnected',
+      (evt) => {
+        handler(evt.payload);
+      },
+    );
+    return unlisten;
+  }
+
+  async onExternalDragDrop(handler: (event: ExternalDragDropEvent) => void): Promise<Unsubscribe> {
+    if (!isTauri()) {
+      return () => {};
+    }
+    const dpr = () => window.devicePixelRatio || 1;
+    const unlisten = await getCurrentWebview().onDragDropEvent((event) => {
+      const payload = event.payload;
+      if (payload.type === 'enter' || payload.type === 'over') {
+        const scale = dpr();
+        handler({
+          type: payload.type,
+          x: payload.position.x / scale,
+          y: payload.position.y / scale,
+        });
+      } else if (payload.type === 'drop') {
+        const scale = dpr();
+        handler({
+          type: 'drop',
+          paths: payload.paths,
+          x: payload.position.x / scale,
+          y: payload.position.y / scale,
+        });
+      } else {
+        handler({ type: 'leave' });
+      }
     });
     return unlisten;
   }

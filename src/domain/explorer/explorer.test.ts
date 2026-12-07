@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { FileEntry } from '@/contracts/generated';
 import {
+  extractDriveLetter,
   filterEntries,
   formatFileSize,
   getRenameSelectionRange,
+  isValidExplorerDropTarget,
   matchFileColor,
   naturalCompare,
   parseBreadcrumbs,
+  resolveExplorerDropOperation,
   sortFileEntries,
   validateWindowsFilename,
 } from './index';
@@ -98,5 +101,41 @@ describe('explorer domain', () => {
     expect(sorted[0]?.name).toBe('item_1.ts');
     expect(filtered.length).toBeGreaterThan(0);
     expect(elapsedMs).toBeLessThan(100);
+  });
+
+  it('resolves explorer drag-and-drop copy/move rules and rejects invalid drop targets', () => {
+    expect(extractDriveLetter('c:\\Users\\dev')).toBe('C');
+    expect(extractDriveLetter('\\\\wsl.localhost\\Ubuntu\\home')).toBeNull();
+
+    expect(
+      resolveExplorerDropOperation(['C:\\a\\file.txt'], 'C:\\b', {
+        ctrlKey: false,
+        shiftKey: false,
+      }),
+    ).toBe('move');
+    expect(
+      resolveExplorerDropOperation(['C:\\a\\file.txt'], 'D:\\b', {
+        ctrlKey: false,
+        shiftKey: false,
+      }),
+    ).toBe('copy');
+    expect(
+      resolveExplorerDropOperation(['C:\\a\\file.txt'], 'C:\\b', {
+        ctrlKey: true,
+        shiftKey: false,
+      }),
+    ).toBe('copy');
+    expect(
+      resolveExplorerDropOperation(['C:\\a\\file.txt'], 'D:\\b', {
+        ctrlKey: false,
+        shiftKey: true,
+      }),
+    ).toBe('move');
+
+    expect(isValidExplorerDropTarget(['C:\\a'], 'C:\\a', 'move')).toBe(false);
+    expect(isValidExplorerDropTarget(['C:\\a'], 'C:\\a\\sub', 'copy')).toBe(false);
+    expect(isValidExplorerDropTarget(['C:\\a\\file.txt'], 'C:\\a', 'move')).toBe(false);
+    expect(isValidExplorerDropTarget(['C:\\a\\file.txt'], 'C:\\a', 'copy')).toBe(true);
+    expect(isValidExplorerDropTarget(['C:\\a\\file.txt'], 'C:\\b', 'move')).toBe(true);
   });
 });

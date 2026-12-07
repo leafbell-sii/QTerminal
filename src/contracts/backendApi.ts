@@ -7,15 +7,23 @@ import type {
   CreateItemResult,
   DirListing,
   DriveInfo,
+  ElevatedHelperDisconnectedEvent,
   FsDirChangedEvent,
   PtyStreamEvent,
   RenameItemResult,
   ShellProfile,
+  TerminalFormatDropPathsResponse,
   TerminalSpawnRequest,
   TerminalSpawnResponse,
+  TerminalSyncCdResponse,
 } from './generated';
 
 export type Unsubscribe = () => void;
+
+export type ExternalDragDropEvent =
+  | { type: 'enter' | 'over'; x: number; y: number }
+  | { type: 'drop'; paths: string[]; x: number; y: number }
+  | { type: 'leave' };
 
 export interface BackendApi {
   getSystemHealth(): Promise<AppHealthDto>;
@@ -52,6 +60,19 @@ export interface BackendApi {
   terminalWrite(sessionIds: string[], data: string): Promise<void>;
   terminalResize(sessionId: string, cols: number, rows: number): Promise<void>;
   terminalKill(sessionId: string): Promise<void>;
+  terminalSyncCd(
+    sessionId: string,
+    targetWinPath: string,
+    force?: boolean,
+  ): Promise<TerminalSyncCdResponse>;
+  terminalFormatDropPaths(
+    sessionId: string,
+    winPaths: string[],
+  ): Promise<TerminalFormatDropPathsResponse>;
 
   onFsDirChanged(handler: (event: FsDirChangedEvent) => void): Promise<Unsubscribe>;
+  onElevatedHelperDisconnected(
+    handler: (event: ElevatedHelperDisconnectedEvent) => void,
+  ): Promise<Unsubscribe>;
+  onExternalDragDrop(handler: (event: ExternalDragDropEvent) => void): Promise<Unsubscribe>;
 }

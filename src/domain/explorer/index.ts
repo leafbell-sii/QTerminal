@@ -1,3 +1,10 @@
+export {
+  extractDriveLetter,
+  isValidExplorerDropTarget,
+  resolveExplorerDropOperation,
+  type DropModifiers,
+  type DropOperation,
+} from './dropAction';
 export { DEFAULT_FILE_COLOR_RULES, matchFileColor } from './fileColor';
 export {
   filterEntries,

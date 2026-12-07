@@ -30,6 +30,9 @@ interface FileTableProps {
   onRowClick: (index: number, entry: FileEntry, event: React.MouseEvent) => void;
   onRowDoubleClick: (entry: FileEntry) => void;
   onRowContextMenu: (entry: FileEntry | null, event: React.MouseEvent) => void;
+  onRowDragStart?: (entry: FileEntry, event: React.DragEvent<HTMLDivElement>) => void;
+  onRowDragEnd?: () => void;
+  onFolderDrop?: (folderPath: string, event: React.DragEvent<HTMLDivElement>) => void;
   onCommitRename: (entry: FileEntry, newName: string) => void;
   onCancelRename: () => void;
   t: Translator;
@@ -51,6 +54,9 @@ export function FileTable({
   onRowClick,
   onRowDoubleClick,
   onRowContextMenu,
+  onRowDragStart,
+  onRowDragEnd,
+  onFolderDrop,
   onCommitRename,
   onCancelRename,
   t,
@@ -172,6 +178,23 @@ export function FileTable({
                   key={entry.path}
                   className={rowClasses}
                   style={{ transform: `translateY(${vRow.start}px)` }}
+                  data-folder-path={entry.kind === 'directory' ? entry.path : undefined}
+                  draggable={!isRenaming}
+                  onDragStart={(e) => onRowDragStart?.(entry, e)}
+                  onDragEnd={() => onRowDragEnd?.()}
+                  onDragOver={(e) => {
+                    if (entry.kind === 'directory') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                    }
+                  }}
+                  onDrop={(e) => {
+                    if (entry.kind === 'directory' && onFolderDrop) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onFolderDrop(entry.path, e);
+                    }
+                  }}
                   onClick={(e) => onRowClick(vRow.index, entry, e)}
                   onDoubleClick={() => onRowDoubleClick(entry)}
                   onContextMenu={(e) => onRowContextMenu(entry, e)}

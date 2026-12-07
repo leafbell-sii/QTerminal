@@ -6,4 +6,7 @@ pub use explorer::{
     DirChangedCallback, FsAdapter, IconCacheAdapter, WatcherAdapter, WinClipboardAdapter,
 };
 pub use runtime::WindowsRuntimeInfoAdapter;
-pub use terminal::{LocalConPtyTransport, ShellDiscoveryAdapter};
+pub use terminal::{
+    DisconnectCallback, ElevatedPipeTransport, LocalConPtyTransport, ShellDiscoveryAdapter,
+    ShellInitAdapter,
+};

@@ -2533,8 +2533,11 @@ dependencies = [
 name = "qterminal-elevated-helper"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "portable-pty",
  "qterminal-protocol",
  "serde_json",
+ "windows",
 ]
 
 [[package]]
