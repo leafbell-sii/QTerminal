@@ -1,6 +1,11 @@
+pub mod config;
 pub mod explorer;
 pub mod terminal;
 
+pub use config::{
+    ConfigStoragePort, ExternalAppEventSink, ExternalAppLaunchSpec, ExternalProcessPort,
+    GracefulCloseResult,
+};
 pub use explorer::{ClipboardPort, FileSystemPort, IconPort, WatcherPort};
 pub use terminal::{
     PtyEventSink, PtySessionHandle, PtyTransportPort, ShellDiscoveryPort, ShellInitPort,

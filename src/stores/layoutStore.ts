@@ -113,6 +113,12 @@ export interface LayoutStoreState {
   ) => void;
   navigateBack: (paneId: PaneId, tabId?: TabId) => void;
   navigateForward: (paneId: PaneId, tabId?: TabId) => void;
+  restoreWorkspaceSnapshot: (snapshot: {
+    root: LayoutNode;
+    panes: Record<PaneId, PaneState>;
+    focusedPaneId?: PaneId;
+    zoomedPaneId?: PaneId | null;
+  }) => void;
   resetLayout: () => void;
 }
 
@@ -555,6 +561,24 @@ export const useLayoutStore = create<LayoutStoreState>((set) => ({
             }),
           },
         },
+      };
+    }),
+
+  restoreWorkspaceSnapshot: ({ root, panes, focusedPaneId, zoomedPaneId }) =>
+    set(() => {
+      const nextPanes = buildInitialPanes(root, panes);
+      const visibleIds = collectPaneIds(root);
+      const nextFocus =
+        focusedPaneId && visibleIds.includes(focusedPaneId)
+          ? focusedPaneId
+          : (visibleIds[0] ?? 'pane-1');
+      const nextZoom =
+        zoomedPaneId && visibleIds.includes(zoomedPaneId) ? zoomedPaneId : null;
+      return {
+        root,
+        panes: nextPanes,
+        focusedPaneId: nextFocus,
+        zoomedPaneId: nextZoom,
       };
     }),
 

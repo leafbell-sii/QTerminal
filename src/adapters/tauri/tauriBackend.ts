@@ -3,7 +3,9 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import type { BackendApi, ExternalDragDropEvent, Unsubscribe } from '@/contracts/backendApi';
 import type {
+  AllConfigBundle,
   AppHealthDto,
+  AppSettings,
   BatchOpResult,
   ClipboardFileEffect,
   ClipboardFiles,
@@ -12,14 +14,22 @@ import type {
   DirListing,
   DriveInfo,
   ElevatedHelperDisconnectedEvent,
+  ExternalAppApplyReport,
+  ExternalAppStatusChangedEvent,
+  FileColorConfig,
   FsDirChangedEvent,
+  KeybindingOverridesFile,
+  Preset,
+  PresetSummary,
   PtyStreamEvent,
   RenameItemResult,
+  SessionState,
   ShellProfile,
   TerminalFormatDropPathsResponse,
   TerminalSpawnRequest,
   TerminalSpawnResponse,
   TerminalSyncCdResponse,
+  TrackedProcessDto,
 } from '@/contracts/generated';
 import { buildIconUrl } from './iconUrl';
 
@@ -158,6 +168,62 @@ export class TauriBackend implements BackendApi {
     });
   }
 
+  async settingsLoadAll(): Promise<AllConfigBundle> {
+    return invoke<AllConfigBundle>('settings_load_all');
+  }
+
+  async settingsSave(settings: AppSettings): Promise<void> {
+    return invoke<void>('settings_save', { settings });
+  }
+
+  async keybindingsSave(overrides: KeybindingOverridesFile): Promise<void> {
+    return invoke<void>('keybindings_save', { overrides });
+  }
+
+  async fileColorsSave(config: FileColorConfig): Promise<void> {
+    return invoke<void>('file_colors_save', { config });
+  }
+
+  async sessionSave(session: SessionState): Promise<void> {
+    return invoke<void>('session_save', { session });
+  }
+
+  async presetList(): Promise<PresetSummary[]> {
+    return invoke<PresetSummary[]>('preset_list');
+  }
+
+  async presetGet(id: string): Promise<Preset> {
+    return invoke<Preset>('preset_get', { id });
+  }
+
+  async presetSave(preset: Preset): Promise<void> {
+    return invoke<void>('preset_save', { preset });
+  }
+
+  async presetDelete(id: string): Promise<void> {
+    return invoke<void>('preset_delete', { id });
+  }
+
+  async presetApplyExternalApps(
+    prevPresetId: string | null,
+    nextPreset: Preset,
+    templateVars: Record<string, string>,
+  ): Promise<ExternalAppApplyReport> {
+    return invoke<ExternalAppApplyReport>('preset_apply_external_apps', {
+      prevPresetId,
+      nextPreset,
+      templateVars,
+    });
+  }
+
+  async externalAppListTracked(): Promise<TrackedProcessDto[]> {
+    return invoke<TrackedProcessDto[]>('external_app_list_tracked');
+  }
+
+  async externalAppStop(pid: number, force: boolean): Promise<void> {
+    return invoke<void>('external_app_stop', { pid, force });
+  }
+
   async onFsDirChanged(handler: (event: FsDirChangedEvent) => void): Promise<Unsubscribe> {
     if (!isTauri()) {
       return () => {};
@@ -176,6 +242,21 @@ export class TauriBackend implements BackendApi {
     }
     const unlisten = await listen<ElevatedHelperDisconnectedEvent>(
       'elevated-helper:disconnected',
+      (evt) => {
+        handler(evt.payload);
+      },
+    );
+    return unlisten;
+  }
+
+  async onExternalAppStatusChanged(
+    handler: (event: ExternalAppStatusChangedEvent) => void,
+  ): Promise<Unsubscribe> {
+    if (!isTauri()) {
+      return () => {};
+    }
+    const unlisten = await listen<ExternalAppStatusChangedEvent>(
+      'external-app:status-changed',
       (evt) => {
         handler(evt.payload);
       },

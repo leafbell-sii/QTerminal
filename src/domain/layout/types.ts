@@ -48,6 +48,8 @@ export interface PaneTab {
   syncLocked: boolean;
   keepAliveOnSwitch: boolean;
   pendingSyncPath: string | null;
+  startupCommand?: string | null;
+  startupCommandWaitForPrompt?: boolean;
 }
 
 export interface PaneState {

@@ -1,7 +1,11 @@
+pub mod config_service;
 pub mod explorer_service;
+pub mod preset_service;
 pub mod terminal_service;
 
+pub use config_service::ConfigService;
 pub use explorer_service::ExplorerService;
+pub use preset_service::PresetService;
 pub use terminal_service::TerminalManager;
 
 use std::sync::Arc;

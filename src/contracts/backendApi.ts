@@ -1,5 +1,7 @@
 import type {
+  AllConfigBundle,
   AppHealthDto,
+  AppSettings,
   BatchOpResult,
   ClipboardFileEffect,
   ClipboardFiles,
@@ -8,14 +10,22 @@ import type {
   DirListing,
   DriveInfo,
   ElevatedHelperDisconnectedEvent,
+  ExternalAppApplyReport,
+  ExternalAppStatusChangedEvent,
+  FileColorConfig,
   FsDirChangedEvent,
+  KeybindingOverridesFile,
+  Preset,
+  PresetSummary,
   PtyStreamEvent,
   RenameItemResult,
+  SessionState,
   ShellProfile,
   TerminalFormatDropPathsResponse,
   TerminalSpawnRequest,
   TerminalSpawnResponse,
   TerminalSyncCdResponse,
+  TrackedProcessDto,
 } from './generated';
 
 export type Unsubscribe = () => void;
@@ -70,9 +80,30 @@ export interface BackendApi {
     winPaths: string[],
   ): Promise<TerminalFormatDropPathsResponse>;
 
+  settingsLoadAll(): Promise<AllConfigBundle>;
+  settingsSave(settings: AppSettings): Promise<void>;
+  keybindingsSave(overrides: KeybindingOverridesFile): Promise<void>;
+  fileColorsSave(config: FileColorConfig): Promise<void>;
+  sessionSave(session: SessionState): Promise<void>;
+
+  presetList(): Promise<PresetSummary[]>;
+  presetGet(id: string): Promise<Preset>;
+  presetSave(preset: Preset): Promise<void>;
+  presetDelete(id: string): Promise<void>;
+  presetApplyExternalApps(
+    prevPresetId: string | null,
+    nextPreset: Preset,
+    templateVars: Record<string, string>,
+  ): Promise<ExternalAppApplyReport>;
+  externalAppListTracked(): Promise<TrackedProcessDto[]>;
+  externalAppStop(pid: number, force: boolean): Promise<void>;
+
   onFsDirChanged(handler: (event: FsDirChangedEvent) => void): Promise<Unsubscribe>;
   onElevatedHelperDisconnected(
     handler: (event: ElevatedHelperDisconnectedEvent) => void,
+  ): Promise<Unsubscribe>;
+  onExternalAppStatusChanged(
+    handler: (event: ExternalAppStatusChangedEvent) => void,
   ): Promise<Unsubscribe>;
   onExternalDragDrop(handler: (event: ExternalDragDropEvent) => void): Promise<Unsubscribe>;
 }

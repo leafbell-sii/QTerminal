@@ -1,5 +1,7 @@
 pub mod explorer;
 pub mod ports;
+pub mod preset;
+pub mod schema;
 pub mod services;
 pub mod terminal;
 
@@ -9,8 +11,11 @@ pub use explorer::{
     MatchedFileColor, SortField, SortOrder,
 };
 pub use ports::{
-    ClipboardPort, FileSystemPort, IconPort, PtyEventSink, PtySessionHandle, PtyTransportPort,
-    RuntimeInfoPort, ShellDiscoveryPort, WatcherPort,
+    ClipboardPort, ConfigStoragePort, ExternalAppEventSink, ExternalAppLaunchSpec,
+    ExternalProcessPort, FileSystemPort, GracefulCloseResult, IconPort, PtyEventSink,
+    PtySessionHandle, PtyTransportPort, RuntimeInfoPort, ShellDiscoveryPort, WatcherPort,
 };
-pub use services::{ExplorerService, SystemService, TerminalManager};
+pub use preset::{expand_template, validate_preset_id};
+pub use schema::{MigrationOutcome, SchemaMigrator};
+pub use services::{ConfigService, ExplorerService, PresetService, SystemService, TerminalManager};
 pub use terminal::{build_spawn_command, SpawnCommandSpec, Utf8ChunkBuffer};

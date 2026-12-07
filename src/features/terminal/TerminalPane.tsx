@@ -65,6 +65,22 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
     setSpawnError(null);
 
     try {
+      const enableOscSync = useSettingsStore.getState().settings.terminal.enableOscCwdSync;
+      const pendingStartupCmd = tab.startupCommand?.trim() || null;
+      const waitForPrompt = tab.startupCommandWaitForPrompt ?? true;
+      let startupDispatched = false;
+      let startupFallbackTimer: number | null = null;
+
+      const dispatchStartupIfNeeded = (sessionId: string) => {
+        if (!pendingStartupCmd || startupDispatched) return;
+        startupDispatched = true;
+        if (startupFallbackTimer !== null) {
+          window.clearTimeout(startupFallbackTimer);
+          startupFallbackTimer = null;
+        }
+        void api.terminalWrite([sessionId], `${pendingStartupCmd}\r`).catch(() => {});
+      };
+
       const response = await api.terminalSpawn(
         {
           shellProfileId: resolvedProfileId,
@@ -72,7 +88,13 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
           cols: DEFAULT_COLS,
           rows: DEFAULT_ROWS,
           elevated: tab.elevated,
-          enableOscSync: true,
+          enableOscSync,
+          ...(pendingStartupCmd
+            ? {
+                startupCommand: pendingStartupCmd,
+                startupCommandWaitForPrompt: waitForPrompt,
+              }
+            : {}),
         },
         (event) => {
           if (event.type === 'output') {
@@ -82,6 +104,7 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
           } else if (event.type === 'promptState') {
             useTerminalStore.getState().setSessionPromptState(response.sessionId, event.state);
             if (event.state === 'idle') {
+              dispatchStartupIfNeeded(response.sessionId);
               const latestTab = useLayoutStore
                 .getState()
                 .panes[paneId]?.tabs.find((item) => item.id === tab.id);
@@ -100,10 +123,24 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
               }
             }
           } else if (event.type === 'exited') {
+            if (startupFallbackTimer !== null) {
+              window.clearTimeout(startupFallbackTimer);
+              startupFallbackTimer = null;
+            }
             useTerminalStore.getState().markSessionExited(response.sessionId, event.exitCode);
           }
         },
       );
+
+      if (pendingStartupCmd) {
+        if (!waitForPrompt) {
+          dispatchStartupIfNeeded(response.sessionId);
+        } else {
+          startupFallbackTimer = window.setTimeout(() => {
+            dispatchStartupIfNeeded(response.sessionId);
+          }, 2000);
+        }
+      }
 
       useTerminalStore.getState().registerSession({
         sessionId: response.sessionId,
@@ -128,7 +165,18 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
     } finally {
       spawningRef.current = false;
     }
-  }, [api, isLiveBackend, paneId, resolvedProfileId, t, tab.elevated, tab.id, tab.path]);
+  }, [
+    api,
+    isLiveBackend,
+    paneId,
+    resolvedProfileId,
+    t,
+    tab.elevated,
+    tab.id,
+    tab.path,
+    tab.startupCommand,
+    tab.startupCommandWaitForPrompt,
+  ]);
 
   // Spawn real ConPTY session lazily when terminal tab has no live session yet.
   useEffect(() => {

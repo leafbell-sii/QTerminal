@@ -1,7 +1,12 @@
 import { create } from 'zustand';
 import type { PaneId } from '@/domain/layout';
 
-export type ActiveModalKind = 'command_palette' | 'settings' | null;
+export type ActiveModalKind =
+  | 'command_palette'
+  | 'settings'
+  | 'preset_editor'
+  | 'untrusted_startup'
+  | null;
 
 export interface NoticeBanner {
   kind: 'info' | 'error';

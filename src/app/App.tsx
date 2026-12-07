@@ -2,11 +2,19 @@ import { useEffect, useMemo, useState } from 'react';
 import { isTauriRuntime, tauriBackend } from '@/adapters/tauri/tauriBackend';
 import { registerCoreCommands } from '@/app/commandRegistry';
 import { attachKeybindingRouter } from '@/app/keybindingRouter';
+import { WorkspaceModals } from '@/app/WorkspaceModals';
 import type { BackendApi } from '@/contracts/backendApi';
 import type { AppHealthDto } from '@/contracts/generated';
 import { dispatchCommand } from '@/domain/commands';
 import { isValidExplorerDropTarget, resolveExplorerDropOperation } from '@/domain/explorer';
 import { LAYOUT_TEMPLATE_IDS, type LayoutTemplateId } from '@/domain/layout';
+import {
+  buildPresetFromWorkspace,
+  dtoToLayout,
+  dtoToPanes,
+  slugifyPresetId,
+} from '@/domain/presets';
+import { applyKeybindingOverrides, DEFAULT_KEYBINDINGS } from '@/domain/shortcuts';
 import { formatBuildMode } from '@/domain/system/health';
 import { resolveBroadcastTargets } from '@/domain/terminal';
 import { ExplorerPane } from '@/features/explorer';
@@ -16,6 +24,7 @@ import { BackendProvider } from '@/shared/backend/BackendContext';
 import { createTranslator, type TranslationKey } from '@/shared/i18n';
 import { useExplorerStore } from '@/stores/explorerStore';
 import { getActiveTab, useLayoutStore } from '@/stores/layoutStore';
+import { usePresetStore } from '@/stores/presetStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useTerminalStore } from '@/stores/terminalStore';
 import { useUiStore } from '@/stores/uiStore';
@@ -37,8 +46,16 @@ export function App({ backend = tauriBackend }: AppProps) {
   const locale = useSettingsStore((state) => state.locale);
   const theme = useSettingsStore((state) => state.theme);
   const density = useSettingsStore((state) => state.density);
+  const settings = useSettingsStore((state) => state.settings);
+  const keybindings = useSettingsStore((state) => state.keybindings);
+  const fileColors = useSettingsStore((state) => state.fileColors);
+  const isPortable = useSettingsStore((state) => state.isPortable);
   const toggleLocale = useSettingsStore((state) => state.toggleLocale);
   const toggleTheme = useSettingsStore((state) => state.toggleTheme);
+
+  const presets = usePresetStore((state) => state.presets);
+  const activePresetId = usePresetStore((state) => state.activePresetId);
+  const openModal = useUiStore((state) => state.openModal);
 
   const root = useLayoutStore((state) => state.root);
   const activeTemplate = useLayoutStore((state) => state.activeTemplate);
@@ -86,7 +103,25 @@ export function App({ backend = tauriBackend }: AppProps) {
     document.documentElement.dataset.theme = theme;
     document.documentElement.dataset.density = density;
     document.documentElement.lang = locale;
-  }, [theme, density, locale]);
+    document.documentElement.style.setProperty('--font-ui', settings.font.uiFamily);
+    document.documentElement.style.setProperty('--font-mono', settings.font.terminalFamily);
+    document.documentElement.style.setProperty('--font-size-ui', `${settings.font.uiSizePx}px`);
+  }, [theme, density, locale, settings.font]);
+
+  useEffect(() => {
+    useExplorerStore.getState().setColorRules(fileColors.rules);
+    useExplorerStore.getState().setEnableFileColorCoding(settings.explorer.enableFileColorCoding);
+  }, [fileColors.rules, settings.explorer.enableFileColorCoding]);
+
+  const effectiveBindings = useMemo(
+    () => applyKeybindingOverrides(DEFAULT_KEYBINDINGS, keybindings.overrides),
+    [keybindings.overrides],
+  );
+
+  useEffect(() => {
+    const detachKeybindings = attachKeybindingRouter(effectiveBindings);
+    return detachKeybindings;
+  }, [effectiveBindings]);
 
   useEffect(() => {
     const unregisterCommands = registerCoreCommands({
@@ -120,11 +155,7 @@ export function App({ backend = tauriBackend }: AppProps) {
           .catch(() => {});
       },
     });
-    const detachKeybindings = attachKeybindingRouter();
-    return () => {
-      detachKeybindings();
-      unregisterCommands();
-    };
+    return unregisterCommands;
   }, [backend]);
 
   // Listen for elevated helper disconnection and external Windows Explorer Drag & Drop.
@@ -142,6 +173,17 @@ export function App({ backend = tauriBackend }: AppProps) {
           kind: 'error',
           message: t('terminal.helperDisconnected', { count: evt.affectedSessionIds.length }),
         });
+      })
+      .then((unsub) => {
+        if (active) unlisteners.push(unsub);
+        else unsub();
+      })
+      .catch(() => {});
+
+    void backend
+      .onExternalAppStatusChanged((evt) => {
+        if (!active) return;
+        usePresetStore.getState().applyProcessStatusEvent(evt);
       })
       .then((unsub) => {
         if (active) unlisteners.push(unsub);
@@ -249,6 +291,37 @@ export function App({ backend = tauriBackend }: AppProps) {
       })
       .catch(() => {});
 
+    backend
+      .settingsLoadAll()
+      .then((bundle) => {
+        if (!active) return;
+        useSettingsStore.getState().hydrateBundle(bundle);
+        if (bundle.settings.startup.restoreLastSession && bundle.session) {
+          useLayoutStore.getState().restoreWorkspaceSnapshot({
+            root: dtoToLayout(bundle.session.layout),
+            panes: dtoToPanes(bundle.session.panes, { runStartupCommands: false }),
+            focusedPaneId: bundle.session.activePaneId,
+            zoomedPaneId: bundle.session.zoomedPaneId,
+          });
+          usePresetStore.getState().setActivePresetId(bundle.session.activePresetId);
+        }
+      })
+      .catch(() => {});
+
+    backend
+      .presetList()
+      .then((list) => {
+        if (active) usePresetStore.getState().setPresets(list);
+      })
+      .catch(() => {});
+
+    backend
+      .externalAppListTracked()
+      .then((list) => {
+        if (active) usePresetStore.getState().setTrackedProcesses(list);
+      })
+      .catch(() => {});
+
     return () => {
       active = false;
     };
@@ -291,6 +364,33 @@ export function App({ backend = tauriBackend }: AppProps) {
         <div className="app-toolbar__actions">
           <button
             type="button"
+            className="app-toolbar__button"
+            onClick={() => openModal('command_palette')}
+          >
+            {t('toolbar.commandPalette')}
+          </button>
+          <button
+            type="button"
+            className="app-toolbar__button"
+            onClick={() => {
+              const layout = useLayoutStore.getState();
+              const draft = buildPresetFromWorkspace({
+                id: slugifyPresetId(`workspace-${Date.now().toString(36).slice(-4)}`),
+                name: 'New Workspace Preset',
+                description: '',
+                trustedStartupCommands: true,
+                root: layout.root,
+                panes: layout.panes,
+                externalApps: [],
+              });
+              usePresetStore.getState().setEditingPreset(draft);
+              openModal('preset_editor');
+            }}
+          >
+            {t('toolbar.savePreset')}
+          </button>
+          <button
+            type="button"
             className={`app-toolbar__button ${
               broadcastEnabled ? 'app-toolbar__button--danger' : ''
             }`}
@@ -303,6 +403,13 @@ export function App({ backend = tauriBackend }: AppProps) {
           </button>
           <button type="button" className="app-toolbar__button" onClick={toggleLocale}>
             {t('toolbar.localeToggle')}
+          </button>
+          <button
+            type="button"
+            className="app-toolbar__button"
+            onClick={() => openModal('settings')}
+          >
+            {t('toolbar.settings')}
           </button>
         </div>
       </header>
@@ -350,10 +457,19 @@ export function App({ backend = tauriBackend }: AppProps) {
       <footer className="app-statusbar">
         <span>{statusText}</span>
         <div className="app-statusbar__right">
+          {activePresetId && (
+            <span>
+              {t('status.activePreset', {
+                name: presets.find((p) => p.id === activePresetId)?.name ?? activePresetId,
+              })}
+            </span>
+          )}
+          {isPortable && <span>{t('status.portable')}</span>}
           <span>{t('status.bgTerminals', { count: terminalCount })}</span>
           <span>{t('pane.toggleModeHint')}</span>
         </div>
       </footer>
+      <WorkspaceModals t={t} />
       </div>
     </BackendProvider>
   );

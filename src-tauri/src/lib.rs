@@ -11,6 +11,7 @@ use crate::state::AppState;
 
 const FS_DIR_CHANGED_EVENT: &str = "fs:dir-changed";
 const ELEVATED_HELPER_DISCONNECTED_EVENT: &str = "elevated-helper:disconnected";
+const EXTERNAL_APP_STATUS_CHANGED_EVENT: &str = "external-app:status-changed";
 
 /// In Release builds, disable WebView2 browser accelerator keys so Edge shortcuts
 /// (Ctrl+Shift+P, Ctrl+Shift+T, Ctrl+W, Ctrl+Tab, Alt+Arrows, F5, F7) reach our
@@ -29,6 +30,7 @@ pub fn run() -> tauri::Result<()> {
         .setup(|app| {
             let fs_emitter = app.handle().clone();
             let helper_emitter = app.handle().clone();
+            let ext_app_emitter = app.handle().clone();
             let app_state = AppState::bootstrap(
                 Arc::new(move |evt| {
                     let _ = fs_emitter.emit(FS_DIR_CHANGED_EVENT, evt);
@@ -41,6 +43,9 @@ pub fn run() -> tauri::Result<()> {
                             affected_session_ids,
                         },
                     );
+                }),
+                Arc::new(move |evt| {
+                    let _ = ext_app_emitter.emit(EXTERNAL_APP_STATUS_CHANGED_EVENT, evt);
                 }),
             );
             app.manage(app_state);
@@ -76,6 +81,18 @@ pub fn run() -> tauri::Result<()> {
             commands::terminal::terminal_kill,
             commands::terminal::terminal_sync_cd,
             commands::terminal::terminal_format_drop_paths,
+            commands::config::settings_load_all,
+            commands::config::settings_save,
+            commands::config::keybindings_save,
+            commands::config::file_colors_save,
+            commands::config::session_save,
+            commands::preset::preset_list,
+            commands::preset::preset_get,
+            commands::preset::preset_save,
+            commands::preset::preset_delete,
+            commands::preset::preset_apply_external_apps,
+            commands::preset::external_app_list_tracked,
+            commands::preset::external_app_stop,
         ])
         .run(tauri::generate_context!())
 }

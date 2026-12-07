@@ -1,24 +1,52 @@
 use std::sync::Arc;
 
-use qterminal_core::{ExplorerService, SystemService, TerminalManager};
+use qterminal_core::{
+    ConfigService, ExplorerService, ExternalAppEventSink, PresetService, SystemService,
+    TerminalManager,
+};
 use qterminal_infra::{
     DirChangedCallback, DisconnectCallback, ElevatedPipeTransport, FsAdapter, IconCacheAdapter,
-    LocalConPtyTransport, ShellDiscoveryAdapter, ShellInitAdapter, WatcherAdapter,
-    WinClipboardAdapter, WindowsRuntimeInfoAdapter,
+    JsonStorageAdapter, LocalConPtyTransport, ProcessManagerAdapter, ShellDiscoveryAdapter,
+    ShellInitAdapter, WatcherAdapter, WinClipboardAdapter, WindowsRuntimeInfoAdapter,
 };
+use qterminal_protocol::ExternalAppStatusChangedEvent;
+
+pub type ExternalAppStatusCallback = Arc<dyn Fn(ExternalAppStatusChangedEvent) + Send + Sync>;
+
+struct CallbackExternalAppSink {
+    cb: ExternalAppStatusCallback,
+}
+
+impl ExternalAppEventSink for CallbackExternalAppSink {
+    fn emit_status_changed(&self, event: ExternalAppStatusChangedEvent) {
+        (self.cb)(event);
+    }
+}
 
 pub struct AppState {
     pub system_service: SystemService,
     pub explorer_service: Arc<ExplorerService>,
     pub terminal_manager: Arc<TerminalManager>,
+    pub config_service: Arc<ConfigService>,
+    pub preset_service: Arc<PresetService>,
 }
 
 impl AppState {
     pub fn bootstrap(
         on_dir_changed: DirChangedCallback,
         on_helper_disconnected: DisconnectCallback,
+        on_external_app_status: ExternalAppStatusCallback,
     ) -> Self {
         let runtime_info = Arc::new(WindowsRuntimeInfoAdapter::new());
+        let storage = Arc::new(JsonStorageAdapter::resolve_default());
+        let config_service = Arc::new(ConfigService::new(storage.clone()));
+        let process_manager = Arc::new(ProcessManagerAdapter::new(Arc::new(
+            CallbackExternalAppSink {
+                cb: on_external_app_status,
+            },
+        )));
+        let preset_service = Arc::new(PresetService::new(storage, process_manager));
+
         let explorer_service = Arc::new(ExplorerService::new(
             Arc::new(FsAdapter::new()),
             Arc::new(WinClipboardAdapter::new()),
@@ -34,10 +62,17 @@ impl AppState {
             .with_elevated_transport(elevated_transport)
             .with_shell_init(Arc::new(ShellInitAdapter::resolve_default())),
         );
+
+        if let Ok(bundle) = config_service.load_all() {
+            terminal_manager.set_custom_profiles(bundle.settings.custom_shell_profiles);
+        }
+
         Self {
             system_service: SystemService::new(runtime_info),
             explorer_service,
             terminal_manager,
+            config_service,
+            preset_service,
         }
     }
 }
