@@ -9,9 +9,9 @@ pub mod terminal;
 pub use error::{AppError, AppErrorCode, AppResult};
 pub use explorer::{
     BatchOpFailure, BatchOpResult, ClipboardFileEffect, ClipboardFiles, ConflictPolicy,
-    CreateItemResult, DirListing, DriveInfo, DriveType, EntryKind, FileColorConfig, FileColorRule,
-    FileContentDto, FileEntry, FilePreviewKind, FsDirChangedEvent, RenameItemResult,
-    WriteFileResult,
+    CreateItemResult, DirListing, DriveInfo, DriveType, EntryKind, ExternalDragEffect,
+    ExternalDragResult, FileColorConfig, FileColorRule, FileContentDto, FileEntry, FilePreviewKind,
+    FsDirChangedEvent, RenameItemResult, WriteFileResult,
 };
 pub use helper_wire::{
     read_frame, write_frame, HelperRequest, HelperResponse, HelperSpawnSpec,
@@ -49,7 +49,8 @@ mod contract_export {
         CursorStyle, CwdChangeSource, DirListing, DriveInfo, DriveType, DuplicatePolicy,
         ElevatedHelperDisconnectedEvent, EntryKind, ExplorerSettings, ExternalAppActionOutcome,
         ExternalAppActionStatus, ExternalAppApplyReport, ExternalAppConfig,
-        ExternalAppStatusChangedEvent, FavoriteEntry, FileColorConfig, FileColorRule,
+        ExternalAppStatusChangedEvent, ExternalDragEffect, ExternalDragResult, FavoriteEntry,
+        FileColorConfig, FileColorRule,
         FileContentDto, FileEntry, FilePreviewKind, FontSettings, FsDirChangedEvent,
         KeybindingOverridesFile, LayoutNodeDto, LocaleCode,
         OnPresetSwitchPolicy, PaneViewModeDto, Preset, PresetPaneDto, PresetSummary, PresetTabDto,
@@ -91,6 +92,8 @@ mod contract_export {
         FileColorConfig::export_all_to(&out_dir).expect("export FileColorConfig");
         FilePreviewKind::export_all_to(&out_dir).expect("export FilePreviewKind");
         FileContentDto::export_all_to(&out_dir).expect("export FileContentDto");
+        ExternalDragEffect::export_all_to(&out_dir).expect("export ExternalDragEffect");
+        ExternalDragResult::export_all_to(&out_dir).expect("export ExternalDragResult");
         WriteFileResult::export_all_to(&out_dir).expect("export WriteFileResult");
         ShellKind::export_all_to(&out_dir).expect("export ShellKind");
         ShellProfile::export_all_to(&out_dir).expect("export ShellProfile");
@@ -167,6 +170,8 @@ export type { ExternalAppActionStatus } from './ExternalAppActionStatus';
 export type { ExternalAppApplyReport } from './ExternalAppApplyReport';
 export type { ExternalAppConfig } from './ExternalAppConfig';
 export type { ExternalAppStatusChangedEvent } from './ExternalAppStatusChangedEvent';
+export type { ExternalDragEffect } from './ExternalDragEffect';
+export type { ExternalDragResult } from './ExternalDragResult';
 export type { FavoriteEntry } from './FavoriteEntry';
 export type { FileColorConfig } from './FileColorConfig';
 export type { FileColorRule } from './FileColorRule';

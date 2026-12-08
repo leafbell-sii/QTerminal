@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { DragTargetOutcome } from '@/domain/explorer';
 import type { PaneId } from '@/domain/layout';
 
 export type ActiveModalKind =
@@ -13,27 +14,50 @@ export interface NoticeBanner {
   message: string;
 }
 
+export interface ActiveFileDrag {
+  sourcePaneId: PaneId;
+  paths: string[];
+  primaryLabel: string;
+  cursorX: number;
+  cursorY: number;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  hoverPaneId: PaneId | null;
+  hoverPaneView: 'explorer' | 'terminal' | null;
+  hoverTargetDir: string | null;
+  hoverFolderRowPath: string | null;
+  hoverElementKind: 'pane' | 'folder' | 'crumb' | 'favorite' | 'terminal' | null;
+  operation: DragTargetOutcome;
+  outboundStarted: boolean;
+}
+
+export interface ExternalDropHover {
+  paneId: PaneId | null;
+  folderRowPath: string | null;
+}
+
 export interface UiStoreState {
   activeModal: ActiveModalKind;
   shellMenuPaneId: PaneId | null;
-  internalDragPaths: string[] | null;
-  dropHoverPaneId: PaneId | null;
+  activeFileDrag: ActiveFileDrag | null;
+  externalDropHover: ExternalDropHover;
   noticeBanner: NoticeBanner | null;
 
   openModal: (modal: Exclude<ActiveModalKind, null>) => void;
   closeModal: () => void;
   toggleShellMenu: (paneId: PaneId) => void;
   closeShellMenu: () => void;
-  setInternalDragPaths: (paths: string[] | null) => void;
-  setDropHoverPaneId: (paneId: PaneId | null) => void;
+  setActiveFileDrag: (drag: ActiveFileDrag | null) => void;
+  patchActiveFileDrag: (patch: Partial<ActiveFileDrag>) => void;
+  setExternalDropHover: (hover: ExternalDropHover) => void;
   setNoticeBanner: (banner: NoticeBanner | null) => void;
 }
 
 export const useUiStore = create<UiStoreState>((set) => ({
   activeModal: null,
   shellMenuPaneId: null,
-  internalDragPaths: null,
-  dropHoverPaneId: null,
+  activeFileDrag: null,
+  externalDropHover: { paneId: null, folderRowPath: null },
   noticeBanner: null,
 
   openModal: (modal) => set({ activeModal: modal, shellMenuPaneId: null }),
@@ -43,7 +67,13 @@ export const useUiStore = create<UiStoreState>((set) => ({
       shellMenuPaneId: state.shellMenuPaneId === paneId ? null : paneId,
     })),
   closeShellMenu: () => set({ shellMenuPaneId: null }),
-  setInternalDragPaths: (paths) => set({ internalDragPaths: paths }),
-  setDropHoverPaneId: (paneId) => set({ dropHoverPaneId: paneId }),
-  setNoticeBanner: (banner) => set({ noticeBanner: banner }),
+  setActiveFileDrag: (activeFileDrag) => set({ activeFileDrag }),
+  patchActiveFileDrag: (patch) =>
+    set((state) =>
+      state.activeFileDrag
+        ? { activeFileDrag: { ...state.activeFileDrag, ...patch } }
+        : state,
+    ),
+  setExternalDropHover: (externalDropHover) => set({ externalDropHover }),
+  setNoticeBanner: (noticeBanner) => set({ noticeBanner }),
 }));

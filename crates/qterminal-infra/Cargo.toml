@@ -16,6 +16,7 @@ qterminal-core.workspace = true
 qterminal-protocol.workspace = true
 trash.workspace = true
 windows.workspace = true
+windows-core.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

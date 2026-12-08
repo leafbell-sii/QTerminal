@@ -3,10 +3,10 @@ use std::sync::Arc;
 use qterminal_core::ExplorerService;
 use qterminal_protocol::{
     AppError, AppErrorCode, AppResult, BatchOpResult, ClipboardFileEffect, ClipboardFiles,
-    ConflictPolicy, CreateItemResult, DirListing, DriveInfo, FileContentDto, RenameItemResult,
-    WriteFileResult,
+    ConflictPolicy, CreateItemResult, DirListing, DriveInfo, ExternalDragResult, FileContentDto,
+    RenameItemResult, WriteFileResult,
 };
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::state::AppState;
 
@@ -168,4 +168,32 @@ pub async fn explorer_write_text_file(
         svc.write_text_file(&path, &content)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn explorer_start_external_drag(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+) -> AppResult<ExternalDragResult> {
+    let svc = state.explorer_service.clone();
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(svc.start_external_drag(&paths));
+    })
+    .map_err(|e| {
+        AppError::new(AppErrorCode::InternalError, "error.internalError")
+            .with_detail(e.to_string())
+    })?;
+    tauri::async_runtime::spawn_blocking(move || {
+        rx.recv().map_err(|e| {
+            AppError::new(AppErrorCode::InternalError, "error.internalError")
+                .with_detail(e.to_string())
+        })?
+    })
+    .await
+    .map_err(|e| {
+        AppError::new(AppErrorCode::InternalError, "error.internalError")
+            .with_detail(e.to_string())
+    })?
 }

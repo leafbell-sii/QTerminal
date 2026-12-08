@@ -1,10 +1,25 @@
 export {
   extractDriveLetter,
+  getParentDirPath,
   isValidExplorerDropTarget,
+  resolveDragTargetOutcome,
   resolveExplorerDropOperation,
+  type DragTargetOutcome,
   type DropModifiers,
   type DropOperation,
 } from './dropAction';
+export {
+  addFavorite,
+  DEFAULT_FAVORITE_ENTRIES,
+  deriveFavoriteLabel,
+  favoritePathKey,
+  findFavoriteIndexByPath,
+  isPathFavorited,
+  moveFavorite,
+  normalizeFavoritePath,
+  removeFavorite,
+  updateFavorite,
+} from './favorites';
 export {
   adjustColorForTheme,
   DEFAULT_FILE_COLOR_RULES,

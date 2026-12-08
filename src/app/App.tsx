@@ -16,7 +16,7 @@ import {
 import { applyKeybindingOverrides, DEFAULT_KEYBINDINGS } from '@/domain/shortcuts';
 import { formatBuildMode } from '@/domain/system/health';
 import { resolveBroadcastTargets } from '@/domain/terminal';
-import { ExplorerPane } from '@/features/explorer';
+import { DragGhostOverlay, ExplorerPane } from '@/features/explorer';
 import { LayoutPickerDropdown, SplitTreeRenderer } from '@/features/layout';
 import { ShellMenuPopover, TerminalPane, terminalPool } from '@/features/terminal';
 import { BackendProvider } from '@/shared/backend/BackendContext';
@@ -102,7 +102,8 @@ export function App({ backend = tauriBackend }: AppProps) {
   useEffect(() => {
     useExplorerStore.getState().setColorRules(fileColors.rules);
     useExplorerStore.getState().setEnableFileColorCoding(settings.explorer.enableFileColorCoding);
-  }, [fileColors.rules, settings.explorer.enableFileColorCoding]);
+    useExplorerStore.getState().setFavorites(settings.explorer.favorites);
+  }, [fileColors.rules, settings.explorer.enableFileColorCoding, settings.explorer.favorites]);
 
   const effectiveBindings = useMemo(
     () => applyKeybindingOverrides(DEFAULT_KEYBINDINGS, keybindings.overrides),
@@ -186,19 +187,24 @@ export function App({ backend = tauriBackend }: AppProps) {
       .onExternalDragDrop((evt) => {
         if (!active) return;
         if (evt.type === 'leave') {
-          useUiStore.getState().setDropHoverPaneId(null);
+          useUiStore.getState().setExternalDropHover({ paneId: null, folderRowPath: null });
           return;
         }
         const hitEl = document.elementFromPoint(evt.x, evt.y);
         const paneEl = hitEl?.closest<HTMLElement>('[data-pane-id]');
         const targetPaneId = paneEl?.dataset.paneId ?? null;
+        const folderEl = hitEl?.closest<HTMLElement>('[data-folder-path]');
+        const folderRowPath = folderEl?.dataset.folderPath ?? null;
 
         if (evt.type !== 'drop') {
-          useUiStore.getState().setDropHoverPaneId(targetPaneId);
+          useUiStore.getState().setExternalDropHover({
+            paneId: targetPaneId,
+            folderRowPath,
+          });
           return;
         }
 
-        useUiStore.getState().setDropHoverPaneId(null);
+        useUiStore.getState().setExternalDropHover({ paneId: null, folderRowPath: null });
         if (!targetPaneId || evt.paths.length === 0) return;
 
         const pane = useLayoutStore.getState().panes[targetPaneId];
@@ -210,8 +216,13 @@ export function App({ backend = tauriBackend }: AppProps) {
           return;
         }
 
-        const folderEl = hitEl?.closest<HTMLElement>('[data-folder-path]');
-        const destDir = folderEl?.dataset.folderPath ?? activeTab.path;
+        const favEl = hitEl?.closest<HTMLElement>('[data-favorite-path]');
+        const crumbEl = hitEl?.closest<HTMLElement>('[data-crumb-path]');
+        const destDir =
+          favEl?.dataset.favoritePath ??
+          crumbEl?.dataset.crumbPath ??
+          folderRowPath ??
+          activeTab.path;
         const op = resolveExplorerDropOperation(evt.paths, destDir, {
           ctrlKey: false,
           shiftKey: false,
@@ -222,12 +233,16 @@ export function App({ backend = tauriBackend }: AppProps) {
           op === 'move'
             ? backend.explorerMoveItems(evt.paths, destDir, 'rename')
             : backend.explorerCopyItems(evt.paths, destDir, 'rename');
-        void run.catch((err) => {
-          useUiStore.getState().setNoticeBanner({
-            kind: 'error',
-            message: err instanceof Error ? err.message : String(err),
+        void run
+          .then(() => {
+            useExplorerStore.getState().notifyDirsChanged([destDir]);
+          })
+          .catch((err) => {
+            useUiStore.getState().setNoticeBanner({
+              kind: 'error',
+              message: err instanceof Error ? err.message : String(err),
+            });
           });
-        });
       })
       .then((unsub) => {
         if (active) unlisteners.push(unsub);
@@ -448,6 +463,7 @@ export function App({ backend = tauriBackend }: AppProps) {
         </div>
       </footer>
       <WorkspaceModals t={t} />
+      <DragGhostOverlay t={t} />
       </div>
     </BackendProvider>
   );

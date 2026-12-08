@@ -12,10 +12,13 @@ interface ContextMenuProps {
   menu: ContextMenuState;
   actionTargetCount: number;
   canRename: boolean;
+  isFavoriteTarget: boolean;
+  isTargetAlreadyFavorited: boolean;
   onClose: () => void;
   onOpen: () => void;
   onOpenInlineViewer: () => void;
   onOpenTerminalHere: () => void;
+  onToggleFavoriteTarget: () => void;
   onCopy: () => void;
   onCut: () => void;
   onPaste: () => void;
@@ -32,10 +35,13 @@ export function ContextMenu({
   menu,
   actionTargetCount,
   canRename,
+  isFavoriteTarget,
+  isTargetAlreadyFavorited,
   onClose,
   onOpen,
   onOpenInlineViewer,
   onOpenTerminalHere,
+  onToggleFavoriteTarget,
   onCopy,
   onCut,
   onPaste,
@@ -117,6 +123,15 @@ export function ContextMenu({
       >
         {t('explorer.menuOpenTerminal')}
       </button>
+      {isFavoriteTarget && (
+        <button
+          type="button"
+          className="qt-explorer-menu__item"
+          onClick={() => run(onToggleFavoriteTarget)}
+        >
+          {isTargetAlreadyFavorited ? t('favorites.menuRemove') : t('favorites.menuAdd')}
+        </button>
+      )}
 
       <div className="qt-explorer-menu__sep" />
 

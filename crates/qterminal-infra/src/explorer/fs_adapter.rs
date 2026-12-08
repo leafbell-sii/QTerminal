@@ -13,6 +13,7 @@ use qterminal_protocol::{
     FilePreviewKind, RenameItemResult, WriteFileResult,
 };
 use windows::core::PCWSTR;
+use windows::Win32::Globalization::{MultiByteToWideChar, CP_ACP, MB_ERR_INVALID_CHARS};
 use windows::Win32::Storage::FileSystem::{
     GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
 };
@@ -46,6 +47,56 @@ fn raster_image_mime(ext: &str) -> Option<&'static str> {
         "ico" => Some("image/x-icon"),
         _ => None,
     }
+}
+
+fn decode_utf16_with_bom(bytes: &[u8]) -> Option<(String, &'static str)> {
+    if bytes.len() < 2 {
+        return None;
+    }
+    let (is_le, encoding) = if bytes[0] == 0xFF && bytes[1] == 0xFE {
+        (true, "UTF-16 LE")
+    } else if bytes[0] == 0xFE && bytes[1] == 0xFF {
+        (false, "UTF-16 BE")
+    } else {
+        return None;
+    };
+    let payload = &bytes[2..];
+    if !payload.len().is_multiple_of(2) {
+        return None;
+    }
+    let units: Vec<u16> = payload
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&pair| {
+            if is_le {
+                u16::from_le_bytes(pair)
+            } else {
+                u16::from_be_bytes(pair)
+            }
+        })
+        .collect();
+    let decoded = String::from_utf16(&units).ok()?;
+    Some((decoded, encoding))
+}
+
+fn decode_windows_ansi(bytes: &[u8]) -> Option<String> {
+    if bytes.is_empty() {
+        return Some(String::new());
+    }
+    #[allow(unsafe_code)]
+    let required = unsafe { MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, bytes, None) };
+    if required <= 0 {
+        return None;
+    }
+    let mut wide = vec![0u16; required as usize];
+    #[allow(unsafe_code)]
+    let written =
+        unsafe { MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, bytes, Some(&mut wide)) };
+    if written <= 0 {
+        return None;
+    }
+    String::from_utf16(&wide[..written as usize]).ok()
 }
 
 #[derive(Debug, Default)]
@@ -486,6 +537,7 @@ impl FileSystemPort for FsAdapter {
                     size_bytes,
                     is_read_only,
                     line_ending: "LF".to_string(),
+                    encoding: "BINARY".to_string(),
                 });
             }
             let bytes = fs::read(&resolved).map_err(|e| map_io_error(&e, &path_str))?;
@@ -498,6 +550,7 @@ impl FileSystemPort for FsAdapter {
                 size_bytes,
                 is_read_only,
                 line_ending: "LF".to_string(),
+                encoding: "BINARY".to_string(),
             });
         }
 
@@ -510,34 +563,52 @@ impl FileSystemPort for FsAdapter {
                 size_bytes,
                 is_read_only,
                 line_ending: "LF".to_string(),
+                encoding: "BINARY".to_string(),
             });
         }
 
         let bytes = fs::read(&resolved).map_err(|e| map_io_error(&e, &path_str))?;
-        let probe_len = bytes.len().min(8192);
-        if bytes[..probe_len].contains(&0u8) {
-            return Ok(FileContentDto {
-                path: path_str,
-                kind: FilePreviewKind::Binary,
-                content: None,
-                mime_type: None,
-                size_bytes,
-                is_read_only,
-                line_ending: "LF".to_string(),
-            });
-        }
 
-        let Ok(raw_text) = String::from_utf8(bytes) else {
-            return Ok(FileContentDto {
-                path: path_str,
-                kind: FilePreviewKind::Binary,
-                content: None,
-                mime_type: None,
-                size_bytes,
-                is_read_only,
-                line_ending: "LF".to_string(),
-            });
-        };
+        // Check UTF-16 LE/BE BOM before NUL-byte binary detection.
+        let (raw_text, encoding, force_read_only) =
+            if let Some((decoded, enc)) = decode_utf16_with_bom(&bytes) {
+                (decoded, enc, true)
+            } else {
+                let probe_len = bytes.len().min(8192);
+                if bytes[..probe_len].contains(&0u8) {
+                    return Ok(FileContentDto {
+                        path: path_str,
+                        kind: FilePreviewKind::Binary,
+                        content: None,
+                        mime_type: None,
+                        size_bytes,
+                        is_read_only,
+                        line_ending: "LF".to_string(),
+                        encoding: "BINARY".to_string(),
+                    });
+                }
+
+                match String::from_utf8(bytes) {
+                    Ok(utf8) => (utf8, "UTF-8", false),
+                    Err(err) => {
+                        let invalid_bytes = err.into_bytes();
+                        if let Some(ansi) = decode_windows_ansi(&invalid_bytes) {
+                            (ansi, "ANSI", true)
+                        } else {
+                            return Ok(FileContentDto {
+                                path: path_str,
+                                kind: FilePreviewKind::Binary,
+                                content: None,
+                                mime_type: None,
+                                size_bytes,
+                                is_read_only,
+                                line_ending: "LF".to_string(),
+                                encoding: "BINARY".to_string(),
+                            });
+                        }
+                    }
+                }
+            };
 
         let text = raw_text.strip_prefix('\u{feff}').unwrap_or(&raw_text);
         let line_ending = if text.contains("\r\n") { "CRLF" } else { "LF" };
@@ -553,8 +624,9 @@ impl FileSystemPort for FsAdapter {
             content: Some(normalized),
             mime_type: Some("text/plain".to_string()),
             size_bytes,
-            is_read_only,
+            is_read_only: is_read_only || force_read_only,
             line_ending: line_ending.to_string(),
+            encoding: encoding.to_string(),
         })
     }
 
@@ -689,5 +761,40 @@ mod tests {
             .as_deref()
             .unwrap()
             .starts_with("data:image/png;base64,"));
+    }
+
+    #[test]
+    fn preview_decodes_utf16_le_and_be_with_bom() {
+        let dir = tempfile::tempdir().unwrap();
+        let adapter = FsAdapter::new();
+
+        let utf16le = dir.path().join("utf16le.txt");
+        let mut le_bytes = vec![0xFFu8, 0xFEu8];
+        for unit in "안녕\r\nUTF16".encode_utf16() {
+            le_bytes.extend_from_slice(&unit.to_le_bytes());
+        }
+        fs::write(&utf16le, le_bytes).unwrap();
+
+        let le_res = adapter
+            .read_file_preview(&utf16le.to_string_lossy(), 1024)
+            .unwrap();
+        assert_eq!(le_res.kind, FilePreviewKind::Text);
+        assert_eq!(le_res.encoding, "UTF-16 LE");
+        assert!(le_res.is_read_only);
+        assert_eq!(le_res.content.as_deref(), Some("안녕\nUTF16"));
+
+        let utf16be = dir.path().join("utf16be.txt");
+        let mut be_bytes = vec![0xFEu8, 0xFFu8];
+        for unit in "Hello".encode_utf16() {
+            be_bytes.extend_from_slice(&unit.to_be_bytes());
+        }
+        fs::write(&utf16be, be_bytes).unwrap();
+
+        let be_res = adapter
+            .read_file_preview(&utf16be.to_string_lossy(), 1024)
+            .unwrap();
+        assert_eq!(be_res.kind, FilePreviewKind::Text);
+        assert_eq!(be_res.encoding, "UTF-16 BE");
+        assert_eq!(be_res.content.as_deref(), Some("Hello"));
     }
 }

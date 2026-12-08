@@ -43,8 +43,13 @@ export function InlineFileViewer({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
+  const viewerRef = useRef<HTMLDivElement | null>(null);
   const gutterRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    viewerRef.current?.focus();
+  }, [entry.path]);
 
   useEffect(() => {
     let active = true;
@@ -170,7 +175,7 @@ export function InlineFileViewer({
   };
 
   return (
-    <div className="qt-viewer" tabIndex={-1} onKeyDown={handleKeyDown}>
+    <div ref={viewerRef} className="qt-viewer" tabIndex={-1} onKeyDown={handleKeyDown}>
       <div className="qt-viewer__header">
         <div className="qt-viewer__title-group">
           <button
@@ -348,7 +353,7 @@ export function InlineFileViewer({
             ? t('viewer.textMeta', {
                 lines: lineCount,
                 chars: draft.length,
-                eol: data.lineEnding,
+                eol: data.encoding ? `${data.encoding} · ${data.lineEnding}` : data.lineEnding,
               })
             : formatFileSize(data?.sizeBytes ?? entry.sizeBytes, 'file')}
         </span>

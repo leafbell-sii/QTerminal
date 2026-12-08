@@ -9,13 +9,14 @@ import type { Translator } from '@/shared/i18n';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useTerminalStore } from '@/stores/terminalStore';
 import { useUiStore } from '@/stores/uiStore';
+import { FavoritesSettingsTab } from './FavoritesSettingsTab';
 import { FileColorsTab } from './FileColorsTab';
 import { GeneralSettingsTab } from './GeneralSettingsTab';
 import { ShellProfilesTab } from './ShellProfilesTab';
 import { ShortcutsTab } from './ShortcutsTab';
 import './settings.css';
 
-type SettingsTabId = 'general' | 'fileColors' | 'shortcuts' | 'shells';
+type SettingsTabId = 'general' | 'favorites' | 'fileColors' | 'shortcuts' | 'shells';
 
 interface SettingsModalProps {
   t: Translator;
@@ -101,6 +102,7 @@ export function SettingsModal({ t }: SettingsModalProps) {
           {(
             [
               ['general', 'settings.tabGeneral'],
+              ['favorites', 'settings.tabFavorites'],
               ['fileColors', 'settings.tabFileColors'],
               ['shortcuts', 'settings.tabShortcuts'],
               ['shells', 'settings.tabShells'],
@@ -127,6 +129,18 @@ export function SettingsModal({ t }: SettingsModalProps) {
               isPortable={isPortable}
               t={t}
               onChange={setDraftSettings}
+            />
+          )}
+          {tab === 'favorites' && (
+            <FavoritesSettingsTab
+              favorites={draftSettings.explorer.favorites}
+              t={t}
+              onChange={(favorites) =>
+                setDraftSettings({
+                  ...draftSettings,
+                  explorer: { ...draftSettings.explorer, favorites },
+                })
+              }
             />
           )}
           {tab === 'fileColors' && (

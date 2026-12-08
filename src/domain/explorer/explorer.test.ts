@@ -1,19 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import type { FileEntry } from '@/contracts/generated';
 import {
+  addFavorite,
   adjustColorForTheme,
   buildFlattenedTreeRows,
   deduplicateAncestorPaths,
+  deriveFavoriteLabel,
   extractDriveLetter,
   filterEntries,
   formatFileSize,
+  getParentDirPath,
   getRenameSelectionRange,
+  isPathFavorited,
   isValidExplorerDropTarget,
   matchFileColor,
+  moveFavorite,
   naturalCompare,
+  normalizeFavoritePath,
   parseBreadcrumbs,
+  removeFavorite,
+  resolveDragTargetOutcome,
   resolveExplorerDropOperation,
   sortFileEntries,
+  updateFavorite,
   validateWindowsFilename,
 } from './index';
 
@@ -204,5 +213,49 @@ describe('explorer domain', () => {
     expect(isValidExplorerDropTarget(['C:\\a\\file.txt'], 'C:\\a', 'move')).toBe(false);
     expect(isValidExplorerDropTarget(['C:\\a\\file.txt'], 'C:\\a', 'copy')).toBe(true);
     expect(isValidExplorerDropTarget(['C:\\a\\file.txt'], 'C:\\b', 'move')).toBe(true);
+
+    expect(getParentDirPath('C:\\a\\b\\file.txt')).toBe('C:\\a\\b');
+    expect(getParentDirPath('C:\\file.txt')).toBe('C:\\');
+    expect(
+      resolveDragTargetOutcome(['C:\\a\\file.txt'], 'terminal', null, {
+        ctrlKey: false,
+        shiftKey: false,
+      }),
+    ).toBe('insert_path');
+    expect(
+      resolveDragTargetOutcome(['C:\\a\\file.txt'], 'explorer', 'C:\\a', {
+        ctrlKey: false,
+        shiftKey: false,
+      }),
+    ).toBe('invalid');
+  });
+
+  it('manages favorites CRUD, deduplication, and ordering cleanly', () => {
+    expect(normalizeFavoritePath(' c:/work/sub\\ ')).toBe('c:\\work\\sub');
+    expect(normalizeFavoritePath('d:')).toBe('D:\\');
+    expect(deriveFavoriteLabel('C:\\Users\\dev\\Projects\\')).toBe('Projects');
+    expect(deriveFavoriteLabel('D:\\')).toBe('D:');
+
+    let list = addFavorite([], { label: 'Projects', path: 'C:\\Projects\\' });
+    expect(list).toEqual([{ label: 'Projects', path: 'C:\\Projects' }]);
+    expect(isPathFavorited(list, 'c:/projects')).toBe(true);
+
+    // Adding same path updates existing label instead of duplicating.
+    list = addFavorite(list, { label: 'My Projects', path: 'c:\\projects' });
+    expect(list).toHaveLength(1);
+    expect(list[0]?.label).toBe('My Projects');
+
+    list = addFavorite(list, { label: '', path: 'D:\\Docs' });
+    expect(list[1]).toEqual({ label: 'Docs', path: 'D:\\Docs' });
+
+    list = moveFavorite(list, 1, 0);
+    expect(list.map((f) => f.label)).toEqual(['Docs', 'My Projects']);
+
+    list = updateFavorite(list, 0, { label: 'Documents', path: 'D:\\Documents' });
+    expect(list[0]).toEqual({ label: 'Documents', path: 'D:\\Documents' });
+
+    list = removeFavorite(list, 0);
+    expect(list).toHaveLength(1);
+    expect(list[0]?.label).toBe('My Projects');
   });
 });

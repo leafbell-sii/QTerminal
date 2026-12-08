@@ -12,8 +12,9 @@ pub use explorer::{
 };
 pub use ports::{
     ClipboardPort, ConfigStoragePort, ExternalAppEventSink, ExternalAppLaunchSpec,
-    ExternalProcessPort, FileSystemPort, GracefulCloseResult, IconPort, PtyEventSink,
-    PtySessionHandle, PtyTransportPort, RuntimeInfoPort, ShellDiscoveryPort, WatcherPort,
+    ExternalDragPort, ExternalProcessPort, FileSystemPort, GracefulCloseResult, IconPort,
+    PtyEventSink, PtySessionHandle, PtyTransportPort, RuntimeInfoPort, ShellDiscoveryPort,
+    WatcherPort,
 };
 pub use preset::{expand_template, validate_preset_id};
 pub use schema::{MigrationOutcome, SchemaMigrator};

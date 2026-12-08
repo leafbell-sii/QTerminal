@@ -25,6 +25,8 @@ export type { ExternalAppActionStatus } from './ExternalAppActionStatus';
 export type { ExternalAppApplyReport } from './ExternalAppApplyReport';
 export type { ExternalAppConfig } from './ExternalAppConfig';
 export type { ExternalAppStatusChangedEvent } from './ExternalAppStatusChangedEvent';
+export type { ExternalDragEffect } from './ExternalDragEffect';
+export type { ExternalDragResult } from './ExternalDragResult';
 export type { FavoriteEntry } from './FavoriteEntry';
 export type { FileColorConfig } from './FileColorConfig';
 export type { FileColorRule } from './FileColorRule';

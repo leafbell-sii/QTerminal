@@ -1,6 +1,7 @@
 use qterminal_protocol::{
     AppResult, BatchOpResult, ClipboardFileEffect, ClipboardFiles, ConflictPolicy,
-    CreateItemResult, DirListing, DriveInfo, FileContentDto, RenameItemResult, WriteFileResult,
+    CreateItemResult, DirListing, DriveInfo, ExternalDragResult, FileContentDto, RenameItemResult,
+    WriteFileResult,
 };
 
 pub trait FileSystemPort: Send + Sync {
@@ -44,4 +45,8 @@ pub trait WatcherPort: Send + Sync {
 
 pub trait IconPort: Send + Sync {
     fn get_icon_png(&self, icon_key: &str, size: u32) -> AppResult<Vec<u8>>;
+}
+
+pub trait ExternalDragPort: Send + Sync {
+    fn start_drag(&self, paths: &[String]) -> AppResult<ExternalDragResult>;
 }

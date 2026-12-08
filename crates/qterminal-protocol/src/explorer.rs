@@ -172,6 +172,25 @@ pub struct FileContentDto {
     pub size_bytes: u64,
     pub is_read_only: bool,
     pub line_ending: String,
+    pub encoding: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum ExternalDragEffect {
+    None,
+    Copy,
+    Move,
+    Link,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ExternalDragResult {
+    pub effect: ExternalDragEffect,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -7,36 +7,34 @@
 
 ## 1. 현재 상태 (Current Status)
 
-* **현재 단계**: **Phase 0~6 완료 + 실사용 UX 피드백 4건 & 탐색기 신규 기능 3건 반영 완료**
+* **현재 단계**: **v0.1.1 릴리즈 준비 완료** (Phase 0~6 + UX 1차 7건 + 버그 수정/즐겨찾기/양방향 DnD 4건 완료)
+* **버전**: `0.1.1` (`Cargo.toml`, `package.json`, `src-tauri/tauri.conf.json` 동기화 완료)
 * **기준 커밋**: `d33c424` (Initial commit) 이후 전체 구현 미커밋 상태
 * **최종 Exit Gate**: 통과 (2026-12-08)
-  * `cargo test --workspace --offline`: **141 passed** (`qterminal-protocol` 73, `qterminal-core` 44 [v1→v2 색상 마이그레이션 포함], `qterminal-infra` 21 [파일 미리보기/저장·크래시 격리 포함], `qterminal-elevated-helper` 2, `src-tauri` 1)
+  * `cargo test --workspace --offline`: **146 passed** (`qterminal-protocol` 75, `qterminal-core` 44, `qterminal-infra` 24 [UTF-16/CP949 디코딩·Win32 OLE DnD 포함], `qterminal-elevated-helper` 2, `src-tauri` 1)
   * `cargo clippy --workspace --all-targets --offline -- -D warnings`: 경고 0건 통과
-  * `ts-rs` 63 bindings (`export_bindings` 64 passed) + `pnpm typecheck` / `pnpm build`: 청크 경고 0건 통과
+  * `ts-rs` 65 bindings (`export_bindings` 66 passed) + `pnpm typecheck` / `pnpm build`: 청크 경고 0건 통과
   * `pnpm lint` (ESLint 계층 경계 포함): 에러·경고 0건 통과
-  * `pnpm test` (Vitest 10 files / **49 passed** — 트리·마크다운·9종 레이아웃·NFR 포함): 통과
+  * `pnpm test` (Vitest 11 files / **51 passed** — 즐겨찾기 CRUD·트리 접기 레이스 회귀 포함): 통과
 
 ---
 
-## 2. Phase 로드맵 & 추가 마일스톤 현황
+## 2. Phase 로드맵 & 릴리즈 마일스톤 현황
 
 * [x] **Phase 0~6**: 워크스페이스, 분할 트리, 파일 탐색기, ConPTY 터미널, OSC/DnD/UAC, 프리셋/설정, NFR/패키징
-* [x] **UX 폴리싱 & 탐색기 확장 (v0.1.1-dev)**:
-  * CSS 토큰 정합성 복구(우클릭 메뉴·쉘 드롭다운·모달 완전 불투명화 + 뷰포트 클램핑)
-  * VS Code 스타일 내장 SVG 아이콘(`FileIcon`, 열린/닫힌 폴더 + 확장자별) & Windows `http://qt-icon.localhost` URL 수정
-  * 파일 텍스트 색상 14개 규칙 세분화(`.txt`, `.md`, `.c/.h/.cpp`, `.rs`, `.ts/.js`, `.py` 등) + 라이트 테마 명도 보정 + `file-colors.json` v1→v2 자동 마이그레이션
-  * Windows 11 Snap 스타일 3×3 레이아웃 드롭다운(`LayoutPickerDropdown`) + **좌2·우1** 포함 9종 템플릿
-  * VS Code 스타일 폴더 인라인 트리 펼치기(`▸`/`▾` 지연 로딩·들여쓰기 가이드·`ArrowLeft`/`ArrowRight`, 더블클릭 이동 유지)
-  * 항상 표시 체크박스 + 헤더 전체선택 + 지속형 일괄 작업 바(복사·잘라내기·휴지통/영구 삭제·해제, 조상 경로 중복 제거)
-  * `Alt+Click` / 행 호버 `👁` / 우클릭 인라인 파일 뷰어 & 경량 에디터(`Ctrl+S` 저장, 한글 IME 보호, 마크다운 미리보기↔편집, 이미지 미리보기, 바이너리/2MB 초과 가드)
+* [x] **v0.1.1 UX 개선 & 핵심 버그 수정**:
+  * **즐겨찾기 추가/수정/삭제 & 영구 저장**: `settings.json`(`explorer.favorites`) 동기화, 주소창 `☆/★` 즉시 토글, `DriveBar` 우클릭 수정·순서이동·삭제 및 `+` 추가, 폴더 우클릭 추가, `설정 → 즐겨찾기` 탭 일괄 관리
+  * **폴더 트리 접기 오류 수정**: `ExplorerPane`의 `loadDirectory` 의존성 순환(`tree` 객체 의존) 및 무한 감시자 재등록 제거 + `useExplorerTree.refreshExpandedFolders`가 비동기 완료 시 사용자 접기 상태를 덮어쓰지 않도록 수정
+  * **인라인 파일 뷰어 수정 & 한글 인코딩 지원**: 동일 의존성 루프로 인한 `setViewingEntry(null)` 즉시 초기화 제거 + `FsAdapter::read_file_preview` UTF-16 LE/BE BOM 및 Windows ANSI(CP949 `MultiByteToWideChar`) 디코딩 보완
+  * **양방향 파일 드래그앤드롭 완전 구현**: 포인터 이벤트 기반 내부 DnD(패널↔패널·폴더 행·경로 바·즐겨찾기 칩·터미널 쉘 이스케이프 경로입력, `Ctrl`/`Shift` 실시간 고스트 배지, 충돌 모달, 교차 패널 즉시 갱신) + Tauri 네이티브 외부→내부 폴더 하이라이트/갱신 보강 + 창 이탈 시 Win32 OLE `DoDragDrop`(`SHCreateShellItemArrayFromIDLists` + `IDropSource`)로 외부 Windows 탐색기 끌어내기 지원
 
 ---
 
 ## 3. 다음 착수 작업 (Next Concrete Actions)
 
-1. 실제 Windows 데스크톱 세션에서 `pnpm tauri dev` 또는 `pnpm package:release` 빌드본으로 신규 7개 UX 항목 및 Manual Smoke Queue 검증.
-2. 일반 데스크톱 세션에서 `powershell -ExecutionPolicy Bypass -File scripts\measure-nfr.ps1` 실행해 WebView2 포함 유휴/4터미널 메모리 최종 확인.
-3. 수동 검증 통과 후 전체 구현 스냅샷 커밋 및 태그/릴리즈.
+1. 실행 중인 `QTerminal.exe` 종료 후 `pnpm package:release`로 `v0.1.1` 설치본(`dist-release/QTerminal_0.1.1_x64-setup.exe`) 및 포터블 ZIP(`dist-release/QTerminal-0.1.1-windows-x64-portable.zip`) 패키징.
+2. 실제 Windows 데스크톱 세션에서 v0.1.1 Manual Smoke Queue(즐겨찾기·폴더 접기·인라인 뷰어·양방향 DnD) 최종 확인.
+3. 수동 검증 통과 후 v0.1.1 커밋 및 태그 생성.
 
 ---
 
@@ -44,15 +42,16 @@
 
 * **로컬 툴체인**: `rustc 1.100.0`, `node v26.13.1`, `pnpm 12.21.0`, WebView2 `158.0.4370.61`, VS 2022 Community MSVC `14.44.35207`.
 * **샌드박스 내 MSVC 링커 탐색**: `link.exe not found` 발생 시 `vcvars64.bat` 로드 후 `cargo --offline` 실행.
-* **Tauri v2 Windows 커스텀 스킴 URL**: WebView2에서는 `qt-icon://localhost/...`가 실패하고 `http://qt-icon.localhost/...` 형식이어야 함(`iconUrl.ts` 수정 완료).
-* **CSS 디자인 토큰**: 모든 컴포넌트 CSS는 `tokens.css`의 `--bg-app`/`--bg-surface`/`--bg-elevated`/`--border-subtle`/`--border-default`만 사용(`--color-*`/`--bg-surface-elevated` 금지).
-* **Windows ConPTY 외부 강제종료/EOF**: `child.wait()` 직후 `writer`와 `master`를 둘 다 `take()`로 drop해야 `TerminateProcess` 시에도 리더가 즉시 EOF 수신.
-* **인라인 뷰어 트리거 & 다중 선택**: `Ctrl+Click`은 기존 다중 선택 유지, 인라인 뷰어/에디터는 `Alt+Click` · 행 호버 `👁` · 우클릭 메뉴로 진입.
-* **파일 색상 스키마 v2**: `FILE_COLORS_SCHEMA_VERSION = 2`. v1 기본 7종 규칙만 v2 14종으로 자동 업그레이드하고 사용자 커스텀 규칙은 보존.
+* **Tauri v2 Windows 드래그앤드롭 구조**: `dragDropEnabled=true`(기본값)는 WebView2 HTML5 DnD를 차단하므로, 외부→내부 수신용 Tauri `onDragDropEvent`는 유지하고 내부 DnD는 포인터 이벤트(`usePointerFileDrag`), 내부→외부 송신은 메인 STA 스레드 Win32 OLE `DoDragDrop`으로 분리 구현.
+* **`windows 0.62` COM `#[implement]`**: proc-macro가 `::windows_core::` 절대 경로를 생성하므로 `qterminal-infra`에 `windows-core` 직접 의존 필요(`BOOL`은 `windows::core::BOOL`).
+* **`ExplorerPane` 이펙트 격리 원칙**: `useExplorerTree` 객체 자체를 `useCallback`/`useEffect` deps에 넣지 않고 안정 콜백만 분해; 뷰어/필터/이름변경 초기화는 `[tab.path]` 전용 effect로 분리.
+* **인라인 뷰어 인코딩**: UTF-16 LE/BE BOM 및 ANSI(CP949) 파일은 원본 인코딩 보호를 위해 읽기 전용으로 열람되며 푸터에 인코딩 표시.
+* **Tauri v2 Windows 커스텀 스킴 URL**: WebView2에서는 `http://qt-icon.localhost/...` 형식 사용.
+* **CSS 디자인 토큰**: 모든 컴포넌트 CSS는 `tokens.css`의 `--bg-app`/`--bg-surface`/`--bg-elevated`/`--border-subtle`/`--border-default`만 사용.
 
 ---
 
 ## 5. 사용자 수동 검증 대기 항목 (Manual Smoke Queue)
 
-* **신규 UX 7종**: VS Code 스타일 SVG 아이콘(다크/라이트), 상단 Snap 레이아웃 드롭다운(좌2·우1 등 9종), 우클릭 메뉴·쉘 드롭다운 불투명성, `.txt`/`.c`/`.md`/`.rs` 등 텍스트 색상 구분, 폴더 `▸` 트리 펼치기 & 더블클릭 워크스페이스 이동, 체크박스 일괄 삭제 바(다른 행 클릭 시 체크 유지), `Alt+Click`/`👁` 인라인 뷰어·편집·`Ctrl+S` 저장·마크다운 미리보기·이미지 미리보기.
-* **기존 핵심 스모크**: 한글 103/106 IME, `CF_HDROP` 외부 탐색기 양방향 복붙, 4종 쉘 + 양방향 OSC 동기화, UAC 관리자 쉘, 프리셋/외부앱, NSIS/포터블 패키징.
+* **v0.1.1 신규/수정 4종**: 즐겨찾기 추가(`☆`/`+`/폴더 우클릭)·수정/순서이동/삭제(`DriveBar` 우클릭·설정 탭)·재시작 유지, 폴더 `▸`/`▾` 반복 펼치기/접기, 인라인 뷰어(`Alt+클릭`/`👁`/우클릭, UTF-8 및 한글 CP949/UTF-16 `.txt`, `Ctrl+S` 저장, `Esc` 닫기), 양방향 DnD(내부 패널↔패널·폴더·경로바·즐겨찾기·터미널, 외부 탐색기→QTerminal, QTerminal→외부 탐색기/바탕화면).
+* **기존 핵심 스모크**: 한글 103/106 IME, `CF_HDROP` 양방향 복붙, 4종 쉘 + 양방향 OSC 동기화, UAC 관리자 쉘, 프리셋/외부앱, NSIS/포터블 패키징.

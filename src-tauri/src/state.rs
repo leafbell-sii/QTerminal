@@ -7,7 +7,8 @@ use qterminal_core::{
 use qterminal_infra::{
     DirChangedCallback, DisconnectCallback, ElevatedPipeTransport, FsAdapter, IconCacheAdapter,
     JsonStorageAdapter, LocalConPtyTransport, ProcessManagerAdapter, ShellDiscoveryAdapter,
-    ShellInitAdapter, WatcherAdapter, WinClipboardAdapter, WindowsRuntimeInfoAdapter,
+    ShellInitAdapter, WatcherAdapter, WinClipboardAdapter, WinOleDragAdapter,
+    WindowsRuntimeInfoAdapter,
 };
 use qterminal_protocol::ExternalAppStatusChangedEvent;
 
@@ -47,12 +48,15 @@ impl AppState {
         )));
         let preset_service = Arc::new(PresetService::new(storage, process_manager));
 
-        let explorer_service = Arc::new(ExplorerService::new(
-            Arc::new(FsAdapter::new()),
-            Arc::new(WinClipboardAdapter::new()),
-            Arc::new(WatcherAdapter::new(on_dir_changed)),
-            Arc::new(IconCacheAdapter::new()),
-        ));
+        let explorer_service = Arc::new(
+            ExplorerService::new(
+                Arc::new(FsAdapter::new()),
+                Arc::new(WinClipboardAdapter::new()),
+                Arc::new(WatcherAdapter::new(on_dir_changed)),
+                Arc::new(IconCacheAdapter::new()),
+            )
+            .with_external_drag(Arc::new(WinOleDragAdapter::new())),
+        );
         let elevated_transport = Arc::new(ElevatedPipeTransport::new(Some(on_helper_disconnected)));
         let terminal_manager = Arc::new(
             TerminalManager::new(

@@ -32,6 +32,7 @@ interface FileTableProps {
   colorRules: readonly FileColorRule[];
   renamingPath: string | null;
   focusedIndex: number;
+  dropHoverFolderPath?: string | null;
   onSortChange: (field: SortField) => void;
   onToggleCheck: (path: string) => void;
   onToggleCheckAll: () => void;
@@ -40,9 +41,7 @@ interface FileTableProps {
   onRowClick: (index: number, entry: FileEntry, event: React.MouseEvent) => void;
   onRowDoubleClick: (entry: FileEntry) => void;
   onRowContextMenu: (entry: FileEntry | null, event: React.MouseEvent) => void;
-  onRowDragStart?: (entry: FileEntry, event: React.DragEvent<HTMLDivElement>) => void;
-  onRowDragEnd?: () => void;
-  onFolderDrop?: (folderPath: string, event: React.DragEvent<HTMLDivElement>) => void;
+  onRowPointerDown?: (entry: FileEntry, event: React.PointerEvent<HTMLDivElement>) => void;
   onCommitRename: (entry: FileEntry, newName: string) => void;
   onCancelRename: () => void;
   t: Translator;
@@ -62,6 +61,7 @@ export function FileTable({
   colorRules,
   renamingPath,
   focusedIndex,
+  dropHoverFolderPath,
   onSortChange,
   onToggleCheck,
   onToggleCheckAll,
@@ -70,9 +70,7 @@ export function FileTable({
   onRowClick,
   onRowDoubleClick,
   onRowContextMenu,
-  onRowDragStart,
-  onRowDragEnd,
-  onFolderDrop,
+  onRowPointerDown,
   onCommitRename,
   onCancelRename,
   t,
@@ -204,12 +202,18 @@ export function FileTable({
                 : undefined;
               const renameErr = isRenaming ? validateWindowsFilename(renameDraft) : null;
 
+              const isDropTarget =
+                isDir &&
+                Boolean(dropHoverFolderPath) &&
+                dropHoverFolderPath!.toLowerCase() === entry.path.toLowerCase();
+
               const rowClasses = [
                 'qt-explorer-row',
                 isSelected ? 'qt-explorer-row--selected' : '',
                 isChecked ? 'qt-explorer-row--checked' : '',
                 isCut ? 'qt-explorer-row--cut' : '',
                 entry.isHidden ? 'qt-explorer-row--hidden' : '',
+                isDropTarget ? 'qt-explorer-row--drop-target' : '',
               ]
                 .filter(Boolean)
                 .join(' ');
@@ -220,21 +224,8 @@ export function FileTable({
                   className={rowClasses}
                   style={{ transform: `translateY(${vRow.start}px)` }}
                   data-folder-path={isDir ? entry.path : undefined}
-                  draggable={!isRenaming}
-                  onDragStart={(e) => onRowDragStart?.(entry, e)}
-                  onDragEnd={() => onRowDragEnd?.()}
-                  onDragOver={(e) => {
-                    if (isDir) {
-                      e.preventDefault();
-                      e.stopPropagation();
-                    }
-                  }}
-                  onDrop={(e) => {
-                    if (isDir && onFolderDrop) {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onFolderDrop(entry.path, e);
-                    }
+                  onPointerDown={(e) => {
+                    if (!isRenaming) onRowPointerDown?.(entry, e);
                   }}
                   onClick={(e) => onRowClick(vRow.index, entry, e)}
                   onDoubleClick={() => onRowDoubleClick(entry)}
@@ -242,6 +233,7 @@ export function FileTable({
                 >
                   <div
                     className="qt-explorer-check-cell"
+                    onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => e.stopPropagation()}
                     onDoubleClick={(e) => e.stopPropagation()}
                   >
@@ -281,6 +273,7 @@ export function FileTable({
                         aria-label={
                           isExpanded ? t('explorer.collapseFolder') : t('explorer.expandFolder')
                         }
+                        onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => {
                           e.stopPropagation();
                           onToggleExpand(entry.path);
@@ -302,6 +295,7 @@ export function FileTable({
                           className={`qt-explorer-rename-input ${renameErr ? 'qt-explorer-rename-input--error' : ''}`}
                           value={renameDraft}
                           onChange={(e) => setRenameDraft(e.target.value)}
+                          onPointerDown={(e) => e.stopPropagation()}
                           onClick={(e) => e.stopPropagation()}
                           onDoubleClick={(e) => e.stopPropagation()}
                           onBlur={() => {
@@ -352,6 +346,7 @@ export function FileTable({
                             className="qt-explorer-preview-btn"
                             title={t('explorer.openInlineViewerHint')}
                             aria-label={t('explorer.openInlineViewerHint')}
+                            onPointerDown={(e) => e.stopPropagation()}
                             onClick={(e) => {
                               e.stopPropagation();
                               onOpenInlineViewer(entry);

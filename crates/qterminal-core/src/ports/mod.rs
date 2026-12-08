@@ -6,7 +6,7 @@ pub use config::{
     ConfigStoragePort, ExternalAppEventSink, ExternalAppLaunchSpec, ExternalProcessPort,
     GracefulCloseResult,
 };
-pub use explorer::{ClipboardPort, FileSystemPort, IconPort, WatcherPort};
+pub use explorer::{ClipboardPort, ExternalDragPort, FileSystemPort, IconPort, WatcherPort};
 pub use terminal::{
     PtyEventSink, PtySessionHandle, PtyTransportPort, ShellDiscoveryPort, ShellInitPort,
 };

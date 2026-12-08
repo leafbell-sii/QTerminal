@@ -2,19 +2,21 @@ use std::sync::Arc;
 
 use qterminal_protocol::{
     AppResult, BatchOpResult, ClipboardFileEffect, ClipboardFiles, ConflictPolicy,
-    CreateItemResult, DirListing, DriveInfo, FileContentDto, RenameItemResult, WriteFileResult,
+    CreateItemResult, DirListing, DriveInfo, ExternalDragEffect, ExternalDragResult,
+    FileContentDto, RenameItemResult, WriteFileResult,
 };
 
 pub const DEFAULT_PREVIEW_MAX_BYTES: u64 = 2 * 1024 * 1024;
 
 use crate::explorer::{sort_entries, validate_windows_filename, SortField, SortOrder};
-use crate::ports::{ClipboardPort, FileSystemPort, IconPort, WatcherPort};
+use crate::ports::{ClipboardPort, ExternalDragPort, FileSystemPort, IconPort, WatcherPort};
 
 pub struct ExplorerService {
     fs: Arc<dyn FileSystemPort>,
     clipboard: Arc<dyn ClipboardPort>,
     watcher: Arc<dyn WatcherPort>,
     icons: Arc<dyn IconPort>,
+    external_drag: Option<Arc<dyn ExternalDragPort>>,
 }
 
 impl ExplorerService {
@@ -29,7 +31,13 @@ impl ExplorerService {
             clipboard,
             watcher,
             icons,
+            external_drag: None,
         }
+    }
+
+    pub fn with_external_drag(mut self, external_drag: Arc<dyn ExternalDragPort>) -> Self {
+        self.external_drag = Some(external_drag);
+        self
     }
 
     pub fn list_dir(&self, path: &str, include_hidden: bool) -> AppResult<DirListing> {
@@ -128,6 +136,20 @@ impl ExplorerService {
 
     pub fn get_icon_png(&self, icon_key: &str, size: u32) -> AppResult<Vec<u8>> {
         self.icons.get_icon_png(icon_key, size)
+    }
+
+    pub fn start_external_drag(&self, paths: &[String]) -> AppResult<ExternalDragResult> {
+        if paths.is_empty() {
+            return Ok(ExternalDragResult {
+                effect: ExternalDragEffect::Cancelled,
+            });
+        }
+        match &self.external_drag {
+            Some(port) => port.start_drag(paths),
+            None => Ok(ExternalDragResult {
+                effect: ExternalDragEffect::None,
+            }),
+        }
     }
 
     fn restore_surviving_watches(&self, suspended: Vec<(String, String)>) {
@@ -231,6 +253,7 @@ mod tests {
                 size_bytes: 5,
                 is_read_only: false,
                 line_ending: "LF".to_string(),
+                encoding: "UTF-8".to_string(),
             })
         }
 

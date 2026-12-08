@@ -16,6 +16,7 @@ import type {
   ElevatedHelperDisconnectedEvent,
   ExternalAppApplyReport,
   ExternalAppStatusChangedEvent,
+  ExternalDragResult,
   FileColorConfig,
   FileContentDto,
   FsDirChangedEvent,
@@ -129,6 +130,10 @@ export class TauriBackend implements BackendApi {
 
   async explorerWriteTextFile(path: string, content: string): Promise<WriteFileResult> {
     return invoke<WriteFileResult>('explorer_write_text_file', { path, content });
+  }
+
+  async explorerStartExternalDrag(paths: string[]): Promise<ExternalDragResult> {
+    return invoke<ExternalDragResult>('explorer_start_external_drag', { paths });
   }
 
   async shellListProfiles(): Promise<ShellProfile[]> {

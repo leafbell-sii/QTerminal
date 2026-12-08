@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { DirListing, FileEntry } from '@/contracts/generated';
+import type { ConflictPolicy, DirListing, ExternalDragEffect, FileEntry } from '@/contracts/generated';
 import { dispatchCommand } from '@/domain/commands';
 import {
   buildFlattenedTreeRows,
-  isValidExplorerDropTarget,
-  resolveExplorerDropOperation,
+  deduplicateAncestorPaths,
+  deriveFavoriteLabel,
+  findFavoriteIndexByPath,
+  getParentDirPath,
+  isPathFavorited,
+  normalizeWinPathKey,
+  type DropOperation,
   type SortField,
   type SortOrder,
 } from '@/domain/explorer';
@@ -19,15 +24,23 @@ import { AddressBar } from './AddressBar';
 import { ContextMenu, type ContextMenuState } from './ContextMenu';
 import { DriveBar } from './DriveBar';
 import { ConfirmDeleteModal, ConflictModal, CreateItemModal } from './ExplorerModals';
+import { FavoriteModal, type FavoriteModalState } from './FavoriteModal';
 import { FileTable } from './FileTable';
 import { InlineFileViewer } from './InlineFileViewer';
 import { SelectionActionBar } from './SelectionActionBar';
 import { useExplorerActions } from './useExplorerActions';
 import { useExplorerSelection } from './useExplorerSelection';
 import { useExplorerTree } from './useExplorerTree';
+import { useFavoritesActions } from './useFavoritesActions';
+import { usePointerFileDrag } from './usePointerFileDrag';
 import './explorer.css';
 
-const INTERNAL_DRAG_MIME = 'application/x-qterminal-paths';
+interface PendingDropConflict {
+  sources: string[];
+  destDir: string;
+  operation: DropOperation;
+  conflictCount: number;
+}
 
 interface ExplorerPaneProps {
   paneId: PaneId;
@@ -47,9 +60,15 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
   const enableFileColorCoding = useExplorerStore((s) => s.enableFileColorCoding);
   const foldersFirst = useExplorerStore((s) => s.foldersFirst);
   const colorRules = useExplorerStore((s) => s.colorRules);
+  const fsRefreshSeq = useExplorerStore((s) => s.fsRefreshSeq);
+  const fsRefreshDirs = useExplorerStore((s) => s.fsRefreshDirs);
   const setCutPaths = useExplorerStore((s) => s.setCutPaths);
   const clearCutPaths = useExplorerStore((s) => s.clearCutPaths);
   const toggleShowHiddenFiles = useExplorerStore((s) => s.toggleShowHiddenFiles);
+  const notifyDirsChanged = useExplorerStore((s) => s.notifyDirsChanged);
+
+  const activeFileDrag = useUiStore((s) => s.activeFileDrag);
+  const externalDropHover = useUiStore((s) => s.externalDropHover);
 
   const setTabPath = useLayoutStore((s) => s.setTabPath);
   const navigateBack = useLayoutStore((s) => s.navigateBack);
@@ -65,18 +84,31 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [viewingEntry, setViewingEntry] = useState<FileEntry | null>(null);
+  const [favoriteModal, setFavoriteModal] = useState<FavoriteModalState | null>(null);
+  const [pendingDrop, setPendingDrop] = useState<PendingDropConflict | null>(null);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const filterInputRef = useRef<HTMLInputElement | null>(null);
   const watchId = `${paneId}:${tab.id}`;
 
-  const tree = useExplorerTree({
+  const {
+    expandedPaths,
+    loadingPaths,
+    childrenByPath,
+    toggleExpand,
+    expandFolder,
+    collapseFolder,
+    refreshExpandedFolders,
+  } = useExplorerTree({
     api,
     isLiveBackend,
     rootPath: tab.path,
     showHiddenFiles,
     onError: setErrorMsg,
   });
+
+  const expandedPathsRef = useRef(expandedPaths);
+  expandedPathsRef.current = expandedPaths;
 
   const loadDirectory = useCallback(
     async (targetPath: string) => {
@@ -92,22 +124,31 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
         if (res.path !== tab.path) {
           setTabPath(paneId, res.path, tab.id);
         }
-        await tree.refreshExpandedFolders();
+        await refreshExpandedFolders();
       } catch (err) {
         setErrorMsg(err instanceof Error ? err.message : String(err));
       }
     },
-    [api, isLiveBackend, paneId, setTabPath, showHiddenFiles, tab.id, tab.path, tree],
+    [api, isLiveBackend, paneId, refreshExpandedFolders, setTabPath, showHiddenFiles, tab.id, tab.path],
   );
 
+  const loadDirectoryRef = useRef(loadDirectory);
+  loadDirectoryRef.current = loadDirectory;
+
+  // Reset navigation-scoped UI only when the workspace path actually changes.
   useEffect(() => {
     setRenamingPath(null);
     setFilterQuery('');
     setFilterOpen(false);
     setViewingEntry(null);
+  }, [tab.path]);
+
+  // Load directory listing when path or hidden-file visibility changes.
+  useEffect(() => {
     void loadDirectory(tab.path);
   }, [tab.path, showHiddenFiles, loadDirectory]);
 
+  // Subscribe to OS directory watcher (depends only on path/watchId — never torn down on renders).
   useEffect(() => {
     if (!isLiveBackend) return;
     let active = true;
@@ -117,7 +158,7 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
     void api
       .onFsDirChanged((evt) => {
         if (active && evt.watchId === watchId) {
-          void loadDirectory(tab.path);
+          void loadDirectoryRef.current(tab.path);
         }
       })
       .then((fn) => {
@@ -130,35 +171,57 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
       unlisten?.();
       void api.explorerUnwatchDir(watchId).catch(() => {});
     };
-  }, [api, isLiveBackend, loadDirectory, tab.path, watchId]);
+  }, [api, isLiveBackend, tab.path, watchId]);
+
+  // Cross-pane refresh bus (e.g. after internal or external drag-and-drop).
+  useEffect(() => {
+    if (fsRefreshSeq === 0 || !isLiveBackend) return;
+    if (fsRefreshDirs.includes('*')) {
+      void loadDirectoryRef.current(tab.path);
+      return;
+    }
+    const normalizedTargets = new Set(fsRefreshDirs.map(normalizeWinPathKey));
+    const currentKey = normalizeWinPathKey(tab.path);
+    if (normalizedTargets.has(currentKey)) {
+      void loadDirectoryRef.current(tab.path);
+      return;
+    }
+    for (const expanded of expandedPathsRef.current) {
+      if (normalizedTargets.has(normalizeWinPathKey(expanded))) {
+        void loadDirectoryRef.current(tab.path);
+        return;
+      }
+    }
+  }, [fsRefreshDirs, fsRefreshSeq, isLiveBackend, tab.path]);
 
   const visibleRows = useMemo(
     () =>
       buildFlattenedTreeRows({
         rootPath: tab.path,
         rootEntries: listing?.entries ?? [],
-        childrenByPath: tree.childrenByPath,
-        expandedPaths: tree.expandedPaths,
-        loadingPaths: tree.loadingPaths,
+        childrenByPath,
+        expandedPaths,
+        loadingPaths,
         sortField,
         sortOrder,
         foldersFirst,
         filterQuery,
       }),
     [
+      childrenByPath,
+      expandedPaths,
       filterQuery,
       foldersFirst,
       listing,
+      loadingPaths,
       sortField,
       sortOrder,
       tab.path,
-      tree.childrenByPath,
-      tree.expandedPaths,
-      tree.loadingPaths,
     ],
   );
 
   const selection = useExplorerSelection({ rootPath: tab.path, rows: visibleRows });
+  const { handleRowSelect, removePathsFromChecks } = selection;
   const cutPathSet = useMemo(() => new Set(cutPaths.map((p) => p.toLowerCase())), [cutPaths]);
 
   const actions = useExplorerActions({
@@ -169,9 +232,78 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
     selectedEntries: selection.effectiveActionEntries,
     onReload: loadDirectory,
     onError: setErrorMsg,
-    onItemsRemoved: selection.removePathsFromChecks,
+    onItemsRemoved: removePathsFromChecks,
     setCutPaths,
     clearCutPaths,
+  });
+
+  const favActions = useFavoritesActions({ api, isLiveBackend, onError: setErrorMsg });
+
+  const executeDrop = useCallback(
+    async (sources: string[], destDir: string, operation: DropOperation, policy: ConflictPolicy) => {
+      if (!isLiveBackend || sources.length === 0) return;
+      try {
+        const res =
+          operation === 'move'
+            ? await api.explorerMoveItems(sources, destDir, policy)
+            : await api.explorerCopyItems(sources, destDir, policy);
+        if (operation === 'move') {
+          removePathsFromChecks(sources);
+        }
+        if (res.failed.length > 0) {
+          setErrorMsg(res.failed[0]?.error.detail ?? res.failed[0]?.error.messageKey ?? 'Drop failed');
+        }
+        const changedDirs = [destDir, ...sources.map(getParentDirPath)];
+        notifyDirsChanged(changedDirs);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [api, isLiveBackend, notifyDirsChanged, removePathsFromChecks],
+  );
+
+  const handleDropToExplorer = useCallback(
+    (sources: string[], destDir: string, operation: DropOperation) => {
+      if (!isLiveBackend || sources.length === 0) return;
+      void api
+        .explorerListDir(destDir, true)
+        .then((destListing) => {
+          const existing = new Set(destListing.entries.map((e) => e.name.toLowerCase()));
+          const conflictCount = sources.filter((src) => {
+            const base = src.split(/[\\/]/).pop()?.toLowerCase() ?? '';
+            return Boolean(base) && existing.has(base);
+          }).length;
+          if (conflictCount > 0) {
+            setPendingDrop({ sources, destDir, operation, conflictCount });
+          } else {
+            void executeDrop(sources, destDir, operation, 'rename');
+          }
+        })
+        .catch(() => {
+          void executeDrop(sources, destDir, operation, 'rename');
+        });
+    },
+    [api, executeDrop, isLiveBackend],
+  );
+
+  const handleExternalDragFinished = useCallback(
+    (sources: string[], effect: ExternalDragEffect) => {
+      if (effect === 'move') {
+        removePathsFromChecks(sources);
+      }
+      if (effect !== 'cancelled') {
+        notifyDirsChanged(['*']);
+      }
+    },
+    [notifyDirsChanged, removePathsFromChecks],
+  );
+
+  const { startRowPointerDrag } = usePointerFileDrag({
+    api,
+    isLiveBackend,
+    paneId,
+    onDropToExplorer: handleDropToExplorer,
+    onExternalDragFinished: handleExternalDragFinished,
   });
 
   const syncTerminalIfLive = useCallback(
@@ -220,47 +352,6 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
     if (updated) syncTerminalIfLive(updated.path);
   }, [navigateForward, paneId, syncTerminalIfLive, tab.id]);
 
-  const handleDropToDir = useCallback(
-    (destDir: string, event: React.DragEvent<HTMLDivElement>) => {
-      useUiStore.getState().setDropHoverPaneId(null);
-      let sources: string[] = [];
-      const raw = event.dataTransfer.getData(INTERNAL_DRAG_MIME);
-      if (raw) {
-        try {
-          const parsed = JSON.parse(raw) as unknown;
-          if (Array.isArray(parsed)) {
-            sources = parsed.filter((p): p is string => typeof p === 'string');
-          }
-        } catch {
-          // Fallback to uiStore
-        }
-      }
-      if (sources.length === 0) {
-        sources = useUiStore.getState().internalDragPaths ?? [];
-      }
-      useUiStore.getState().setInternalDragPaths(null);
-      if (!isLiveBackend || sources.length === 0) return;
-
-      const op = resolveExplorerDropOperation(sources, destDir, {
-        ctrlKey: event.ctrlKey,
-        shiftKey: event.shiftKey,
-      });
-      if (!isValidExplorerDropTarget(sources, destDir, op)) return;
-
-      const run =
-        op === 'move'
-          ? api.explorerMoveItems(sources, destDir, 'rename')
-          : api.explorerCopyItems(sources, destDir, 'rename');
-      void run
-        .then(() => {
-          if (op === 'move') selection.removePathsFromChecks(sources);
-          return loadDirectory(tab.path);
-        })
-        .catch((err) => setErrorMsg(err instanceof Error ? err.message : String(err)));
-    },
-    [api, isLiveBackend, loadDirectory, selection, tab.path],
-  );
-
   const openEntry = useCallback(
     (entry: FileEntry) => {
       if (entry.kind === 'directory') {
@@ -285,14 +376,31 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
         openInlineViewer(entry);
         return;
       }
-      selection.handleRowSelect(index, entry, {
+      handleRowSelect(index, entry, {
         shiftKey: event.shiftKey,
         ctrlKey: event.ctrlKey,
         metaKey: event.metaKey,
       });
       containerRef.current?.focus();
     },
-    [openInlineViewer, selection],
+    [handleRowSelect, openInlineViewer],
+  );
+
+  const handleRowPointerDown = useCallback(
+    (entry: FileEntry, event: React.PointerEvent<HTMLDivElement>) => {
+      const dragPaths = selection.checkedPaths.has(entry.path)
+        ? selection.effectiveActionEntries.map((e) => e.path)
+        : selection.selectedPaths.has(entry.path)
+          ? deduplicateAncestorPaths(Array.from(selection.selectedPaths))
+          : [entry.path];
+      startRowPointerDrag(entry, dragPaths, event);
+    },
+    [
+      selection.checkedPaths,
+      selection.effectiveActionEntries,
+      selection.selectedPaths,
+      startRowPointerDrag,
+    ],
   );
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -338,7 +446,7 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
       e.preventDefault();
       if (focusedRow.entry.kind === 'directory') {
         if (!focusedRow.isExpanded) {
-          tree.expandFolder(focusedRow.entry.path);
+          expandFolder(focusedRow.entry.path);
         } else if (selection.focusedIndex + 1 < visibleRows.length) {
           selection.moveSelection(selection.focusedIndex + 1, false);
         }
@@ -346,7 +454,7 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
     } else if (e.key === 'ArrowLeft' && focusedRow) {
       e.preventDefault();
       if (focusedRow.entry.kind === 'directory' && focusedRow.isExpanded) {
-        tree.collapseFolder(focusedRow.entry.path);
+        collapseFolder(focusedRow.entry.path);
       } else if (focusedRow.depth > 0) {
         const parentIdx = visibleRows.findIndex((r) => r.entry.path === focusedRow.parentPath);
         if (parentIdx >= 0) selection.moveSelection(parentIdx, false);
@@ -390,36 +498,65 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
     }
   };
 
+  const currentFavoritedIndex = findFavoriteIndexByPath(favorites, tab.path);
+  const dropHoverFolderPath =
+    activeFileDrag && activeFileDrag.hoverPaneId === paneId && activeFileDrag.operation !== 'invalid'
+      ? activeFileDrag.hoverFolderRowPath
+      : externalDropHover.paneId === paneId
+        ? externalDropHover.folderRowPath
+        : null;
+  const dropHoverCrumbOrFavDir =
+    activeFileDrag &&
+    activeFileDrag.hoverPaneId === paneId &&
+    activeFileDrag.operation !== 'invalid' &&
+    (activeFileDrag.hoverElementKind === 'crumb' || activeFileDrag.hoverElementKind === 'favorite')
+      ? activeFileDrag.hoverTargetDir
+      : null;
+
+  const contextFavoritePath =
+    contextMenu?.targetEntry?.kind === 'directory'
+      ? contextMenu.targetEntry.path
+      : contextMenu && contextMenu.targetEntry === null
+        ? tab.path
+        : null;
+  const contextTargetFavorited = contextFavoritePath
+    ? isPathFavorited(favorites, contextFavoritePath)
+    : false;
+
   return (
     <div
       ref={containerRef}
       className="qt-explorer"
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      onDragOver={(e) => {
-        if (
-          e.dataTransfer.types.includes(INTERNAL_DRAG_MIME) ||
-          useUiStore.getState().internalDragPaths !== null
-        ) {
-          e.preventDefault();
-          useUiStore.getState().setDropHoverPaneId(paneId);
-        }
-      }}
-      onDragLeave={() => {
-        if (useUiStore.getState().dropHoverPaneId === paneId) {
-          useUiStore.getState().setDropHoverPaneId(null);
-        }
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        handleDropToDir(tab.path, e);
-      }}
     >
       <DriveBar
         drives={drives}
         favorites={favorites}
         currentPath={tab.path}
+        dropHoverTargetDir={dropHoverCrumbOrFavDir}
         onNavigate={navigateTo}
+        onAddFavorite={() =>
+          setFavoriteModal({
+            mode: 'add',
+            initialLabel: deriveFavoriteLabel(tab.path),
+            initialPath: tab.path,
+          })
+        }
+        onEditFavorite={(index) => {
+          const fav = favorites[index];
+          if (fav) {
+            setFavoriteModal({
+              mode: 'edit',
+              index,
+              initialLabel: fav.label,
+              initialPath: fav.path,
+            });
+          }
+        }}
+        onDeleteFavorite={(index) => favActions.remove(index)}
+        onReorderFavorite={(from, to) => favActions.reorder(from, to)}
+        t={t}
       />
 
       <AddressBar
@@ -428,6 +565,8 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
         canForward={tab.historyIndex < tab.history.length - 1}
         canUp={Boolean(listing?.parentPath)}
         showHidden={showHiddenFiles}
+        isFavorited={currentFavoritedIndex >= 0}
+        dropHoverTargetDir={dropHoverCrumbOrFavDir}
         editing={editingAddress}
         onStartEdit={() => setEditingAddress(true)}
         onCancelEdit={() => setEditingAddress(false)}
@@ -439,6 +578,21 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
         }}
         onRefresh={() => void loadDirectory(tab.path)}
         onToggleHidden={toggleShowHiddenFiles}
+        onToggleFavorite={() => {
+          if (currentFavoritedIndex >= 0) {
+            const fav = favorites[currentFavoritedIndex];
+            if (fav) {
+              setFavoriteModal({
+                mode: 'edit',
+                index: currentFavoritedIndex,
+                initialLabel: fav.label,
+                initialPath: fav.path,
+              });
+            }
+          } else {
+            favActions.add({ label: deriveFavoriteLabel(tab.path), path: tab.path });
+          }
+        }}
         t={t}
       />
 
@@ -501,6 +655,7 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
             colorRules={colorRules}
             renamingPath={renamingPath}
             focusedIndex={selection.focusedIndex}
+            dropHoverFolderPath={dropHoverFolderPath}
             onSortChange={(field) => {
               if (sortField === field) {
                 setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
@@ -511,33 +666,17 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
             }}
             onToggleCheck={selection.toggleCheck}
             onToggleCheckAll={selection.toggleCheckAllVisible}
-            onToggleExpand={tree.toggleExpand}
+            onToggleExpand={toggleExpand}
             onOpenInlineViewer={openInlineViewer}
             onRowClick={handleRowClick}
             onRowDoubleClick={openEntry}
+            onRowPointerDown={handleRowPointerDown}
             onRowContextMenu={(entry, event) => {
               event.preventDefault();
               if (entry && !selection.selectedPaths.has(entry.path)) {
                 selection.setSelectedPaths(new Set([entry.path]));
               }
               setContextMenu({ x: event.clientX, y: event.clientY, targetEntry: entry });
-            }}
-            onRowDragStart={(entry, event) => {
-              const dragPaths = selection.checkedPaths.has(entry.path)
-                ? selection.effectiveActionEntries.map((e) => e.path)
-                : selection.selectedPaths.has(entry.path)
-                  ? Array.from(selection.selectedPaths)
-                  : [entry.path];
-              event.dataTransfer.setData(INTERNAL_DRAG_MIME, JSON.stringify(dragPaths));
-              event.dataTransfer.effectAllowed = 'copyMove';
-              useUiStore.getState().setInternalDragPaths(dragPaths);
-            }}
-            onRowDragEnd={() => {
-              useUiStore.getState().setInternalDragPaths(null);
-              useUiStore.getState().setDropHoverPaneId(null);
-            }}
-            onFolderDrop={(folderPath, event) => {
-              handleDropToDir(folderPath, event);
             }}
             onCommitRename={(entry, newName) => {
               setRenamingPath(null);
@@ -587,6 +726,8 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
           menu={contextMenu}
           actionTargetCount={selection.effectiveActionEntries.length}
           canRename={Boolean(contextMenu.targetEntry)}
+          isFavoriteTarget={Boolean(contextFavoritePath)}
+          isTargetAlreadyFavorited={contextTargetFavorited}
           onClose={() => setContextMenu(null)}
           onOpen={() => {
             if (contextMenu.targetEntry) openEntry(contextMenu.targetEntry);
@@ -601,6 +742,17 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
                 : tab.path;
             setTabPath(paneId, dir, tab.id);
             dispatchCommand('pane.toggleMode', { paneId });
+          }}
+          onToggleFavoriteTarget={() => {
+            if (!contextFavoritePath) return;
+            if (contextTargetFavorited) {
+              favActions.removeByPath(contextFavoritePath);
+            } else {
+              favActions.add({
+                label: deriveFavoriteLabel(contextFavoritePath),
+                path: contextFavoritePath,
+              });
+            }
           }}
           onCopy={() => void actions.copyOrCut('copy')}
           onCut={() => void actions.copyOrCut('cut')}
@@ -624,6 +776,30 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
         />
       )}
 
+      {favoriteModal && (
+        <FavoriteModal
+          state={favoriteModal}
+          onSave={(entry) => {
+            if (favoriteModal.mode === 'edit' && favoriteModal.index !== undefined) {
+              favActions.update(favoriteModal.index, entry);
+            } else {
+              favActions.add(entry);
+            }
+            setFavoriteModal(null);
+          }}
+          onDelete={
+            favoriteModal.mode === 'edit' && favoriteModal.index !== undefined
+              ? () => {
+                  favActions.remove(favoriteModal.index!);
+                  setFavoriteModal(null);
+                }
+              : undefined
+          }
+          onCancel={() => setFavoriteModal(null)}
+          t={t}
+        />
+      )}
+
       {actions.pendingPaste && (
         <ConflictModal
           conflictCount={actions.pendingPaste.conflictCount}
@@ -633,6 +809,19 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
             if (job) void actions.executePaste(job.sources, job.effect, policy);
           }}
           onCancel={() => actions.setPendingPaste(null)}
+          t={t}
+        />
+      )}
+
+      {pendingDrop && (
+        <ConflictModal
+          conflictCount={pendingDrop.conflictCount}
+          onResolve={(policy) => {
+            const job = pendingDrop;
+            setPendingDrop(null);
+            if (job) void executeDrop(job.sources, job.destDir, job.operation, policy);
+          }}
+          onCancel={() => setPendingDrop(null)}
           t={t}
         />
       )}

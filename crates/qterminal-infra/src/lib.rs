@@ -6,6 +6,7 @@ pub mod terminal;
 pub use config::{JsonStorageAdapter, ProcessManagerAdapter};
 pub use explorer::{
     DirChangedCallback, FsAdapter, IconCacheAdapter, WatcherAdapter, WinClipboardAdapter,
+    WinOleDragAdapter,
 };
 pub use runtime::WindowsRuntimeInfoAdapter;
 pub use terminal::{

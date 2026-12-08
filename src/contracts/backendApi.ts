@@ -12,6 +12,7 @@ import type {
   ElevatedHelperDisconnectedEvent,
   ExternalAppApplyReport,
   ExternalAppStatusChangedEvent,
+  ExternalDragResult,
   FileColorConfig,
   FileContentDto,
   FsDirChangedEvent,
@@ -65,6 +66,7 @@ export interface BackendApi {
   explorerClipboardGet(): Promise<ClipboardFiles | null>;
   explorerReadFilePreview(path: string, maxBytes?: number): Promise<FileContentDto>;
   explorerWriteTextFile(path: string, content: string): Promise<WriteFileResult>;
+  explorerStartExternalDrag(paths: string[]): Promise<ExternalDragResult>;
 
   shellListProfiles(): Promise<ShellProfile[]>;
   terminalSpawn(

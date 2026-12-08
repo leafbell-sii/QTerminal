@@ -2511,7 +2511,7 @@ dependencies = [
 
 [[package]]
 name = "qterminal"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "qterminal-core",
  "qterminal-infra",
@@ -2524,7 +2524,7 @@ dependencies = [
 
 [[package]]
 name = "qterminal-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "qterminal-protocol",
  "serde",
@@ -2533,7 +2533,7 @@ dependencies = [
 
 [[package]]
 name = "qterminal-elevated-helper"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "portable-pty",
@@ -2544,7 +2544,7 @@ dependencies = [
 
 [[package]]
 name = "qterminal-infra"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "notify",
@@ -2555,11 +2555,12 @@ dependencies = [
  "tempfile",
  "trash",
  "windows",
+ "windows-core",
 ]
 
 [[package]]
 name = "qterminal-protocol"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",

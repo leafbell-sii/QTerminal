@@ -20,7 +20,12 @@ export function PaneContainer({ paneId, paneIndex, renderPaneBody, t }: PaneCont
   const focusPane = useLayoutStore((state) => state.focusPane);
   const selectTab = useLayoutStore((state) => state.selectTab);
   const toggleKeepAlive = useLayoutStore((state) => state.toggleKeepAlive);
-  const isDropHover = useUiStore((state) => state.dropHoverPaneId === paneId);
+  const isDropHover = useUiStore(
+    (state) =>
+      (state.activeFileDrag?.hoverPaneId === paneId &&
+        state.activeFileDrag.operation !== 'invalid') ||
+      state.externalDropHover.paneId === paneId,
+  );
 
   const activeTab = getActiveTab(pane);
   if (!pane || !activeTab) {

@@ -8,6 +8,8 @@ interface AddressBarProps {
   canForward: boolean;
   canUp: boolean;
   showHidden: boolean;
+  isFavorited: boolean;
+  dropHoverTargetDir?: string | null;
   editing: boolean;
   onStartEdit: () => void;
   onCancelEdit: () => void;
@@ -17,6 +19,7 @@ interface AddressBarProps {
   onUp: () => void;
   onRefresh: () => void;
   onToggleHidden: () => void;
+  onToggleFavorite: () => void;
   t: Translator;
 }
 
@@ -26,6 +29,8 @@ export function AddressBar({
   canForward,
   canUp,
   showHidden,
+  isFavorited,
+  dropHoverTargetDir,
   editing,
   onStartEdit,
   onCancelEdit,
@@ -35,6 +40,7 @@ export function AddressBar({
   onUp,
   onRefresh,
   onToggleHidden,
+  onToggleFavorite,
   t,
 }: AddressBarProps) {
   const [draft, setDraft] = useState(path);
@@ -126,20 +132,36 @@ export function AddressBar({
             }
           }}
         >
-          {crumbs.map((seg, idx) => (
-            <span key={seg.path} style={{ display: 'inline-flex', alignItems: 'center' }}>
-              {idx > 0 && <span className="qt-explorer-crumb-sep">›</span>}
-              <button
-                type="button"
-                className="qt-explorer-crumb"
-                onClick={() => onNavigate(seg.path)}
-              >
-                {seg.label}
-              </button>
-            </span>
-          ))}
+          {crumbs.map((seg, idx) => {
+            const isDropHover =
+              Boolean(dropHoverTargetDir) &&
+              dropHoverTargetDir!.toLowerCase() === seg.path.toLowerCase();
+            return (
+              <span key={seg.path} style={{ display: 'inline-flex', alignItems: 'center' }}>
+                {idx > 0 && <span className="qt-explorer-crumb-sep">›</span>}
+                <button
+                  type="button"
+                  data-crumb-path={seg.path}
+                  className={`qt-explorer-crumb ${isDropHover ? 'qt-explorer-crumb--drop' : ''}`}
+                  onClick={() => onNavigate(seg.path)}
+                >
+                  {seg.label}
+                </button>
+              </span>
+            );
+          })}
         </div>
       )}
+
+      <button
+        type="button"
+        className={`qt-explorer-nav-btn ${isFavorited ? 'qt-explorer-nav-btn--fav' : ''}`}
+        onClick={onToggleFavorite}
+        title={isFavorited ? t('favorites.editCurrent') : t('favorites.addCurrent')}
+        aria-label={isFavorited ? t('favorites.editCurrent') : t('favorites.addCurrent')}
+      >
+        {isFavorited ? '★' : '☆'}
+      </button>
 
       <button
         type="button"

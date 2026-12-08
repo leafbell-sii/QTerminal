@@ -1,8 +1,19 @@
 export type DropOperation = 'copy' | 'move';
+export type DragTargetOutcome = 'move' | 'copy' | 'insert_path' | 'invalid';
 
 export interface DropModifiers {
   ctrlKey: boolean;
   shiftKey: boolean;
+}
+
+export function getParentDirPath(winPath: string): string {
+  const normalized = winPath.trim().replace(/\//g, '\\').replace(/\\+$/, '');
+  if (!normalized) return '';
+  const idx = normalized.lastIndexOf('\\');
+  if (idx <= 2 && /^[a-zA-Z]:/.test(normalized)) {
+    return `${normalized.slice(0, 2)}\\`;
+  }
+  return idx > 0 ? normalized.slice(0, idx) : normalized;
 }
 
 export function extractDriveLetter(winPath: string): string | null {
@@ -70,4 +81,17 @@ export function isValidExplorerDropTarget(
     if (operation === 'move' && getParentDirKey(src) === destKey) return false;
   }
   return true;
+}
+
+export function resolveDragTargetOutcome(
+  sourcePaths: readonly string[],
+  targetView: 'explorer' | 'terminal' | null,
+  destDir: string | null,
+  modifiers: DropModifiers,
+): DragTargetOutcome {
+  if (sourcePaths.length === 0 || !targetView) return 'invalid';
+  if (targetView === 'terminal') return 'insert_path';
+  if (!destDir) return 'invalid';
+  const op = resolveExplorerDropOperation(sourcePaths, destDir, modifiers);
+  return isValidExplorerDropTarget(sourcePaths, destDir, op) ? op : 'invalid';
 }

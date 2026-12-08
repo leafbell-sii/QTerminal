@@ -76,6 +76,7 @@ pub fn run() -> tauri::Result<()> {
             commands::explorer::explorer_clipboard_get,
             commands::explorer::explorer_read_file_preview,
             commands::explorer::explorer_write_text_file,
+            commands::explorer::explorer_start_external_drag,
             commands::terminal::shell_list_profiles,
             commands::terminal::terminal_spawn,
             commands::terminal::terminal_write,

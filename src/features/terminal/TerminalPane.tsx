@@ -11,8 +11,6 @@ import { useUiStore } from '@/stores/uiStore';
 import { terminalPool } from './TerminalInstancePool';
 import './terminal.css';
 
-const INTERNAL_DRAG_MIME = 'application/x-qterminal-paths';
-
 interface TerminalPaneProps {
   paneId: PaneId;
   tab: PaneTab;
@@ -34,6 +32,12 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
   const profiles = useTerminalStore((state) => state.profiles);
   const sessionMeta = useTerminalStore((state) =>
     tab.terminalSessionId ? state.sessions[tab.terminalSessionId] : undefined,
+  );
+  const isDropHover = useUiStore(
+    (state) =>
+      (state.activeFileDrag?.hoverPaneId === paneId &&
+        state.activeFileDrag.operation === 'insert_path') ||
+      state.externalDropHover.paneId === paneId,
   );
 
   const isFocused = focusedPaneId === paneId;
@@ -284,67 +288,12 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
     );
   }
 
-  const handleDragOver = (event: React.DragEvent<HTMLDivElement>) => {
-    const hasInternal =
-      event.dataTransfer.types.includes(INTERNAL_DRAG_MIME) ||
-      useUiStore.getState().internalDragPaths !== null;
-    if (!hasInternal || !activeSessionId) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-    useUiStore.getState().setDropHoverPaneId(paneId);
-  };
-
-  const handleDragLeave = () => {
-    if (useUiStore.getState().dropHoverPaneId === paneId) {
-      useUiStore.getState().setDropHoverPaneId(null);
-    }
-  };
-
-  const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    useUiStore.getState().setDropHoverPaneId(null);
-    if (!activeSessionId) return;
-
-    let droppedPaths: string[] = [];
-    const raw = event.dataTransfer.getData(INTERNAL_DRAG_MIME);
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw) as unknown;
-        if (Array.isArray(parsed)) {
-          droppedPaths = parsed.filter((p): p is string => typeof p === 'string');
-        }
-      } catch {
-        // Fallback to uiStore internalDragPaths
-      }
-    }
-    if (droppedPaths.length === 0) {
-      droppedPaths = useUiStore.getState().internalDragPaths ?? [];
-    }
-    useUiStore.getState().setInternalDragPaths(null);
-
-    if (droppedPaths.length === 0) return;
-    void api
-      .terminalFormatDropPaths(activeSessionId, droppedPaths)
-      .then((res) => {
-        if (res.escapedText) {
-          return api.terminalWrite([activeSessionId], res.escapedText);
-        }
-        return undefined;
-      })
-      .then(() => {
-        terminalPool.focus(activeSessionId);
-      })
-      .catch(() => {});
-  };
-
   return (
     <div
       className="qt-terminal-pane"
       onPointerDown={() => activeSessionId && terminalPool.focus(activeSessionId)}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
     >
+      {isDropHover && <div className="qt-terminal-drop-badge">{t('terminal.dropHint')}</div>}
       {spawnError && (
         <div className="qt-terminal-banner qt-terminal-banner--error" role="alert">
           <span>{spawnError}</span>
