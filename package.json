@@ -12,7 +12,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "sync:contracts": "cargo test -p qterminal-protocol export_bindings && pnpm typecheck"
+    "sync:contracts": "cargo test -p qterminal-protocol export_bindings && pnpm typecheck",
+    "package:release": "powershell -ExecutionPolicy Bypass -File scripts/package-release.ps1",
+    "measure:nfr": "powershell -ExecutionPolicy Bypass -File scripts/measure-nfr.ps1"
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3.14.32",

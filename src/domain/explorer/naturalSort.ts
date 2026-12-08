@@ -6,51 +6,71 @@ function isDigit(code: number): boolean {
 }
 
 /**
- * Case-insensitive natural sort comparator (`file2.txt` < `file10.txt`).
+ * Zero-allocation fast-path case-insensitive natural sort comparator (`file2.txt` < `file10.txt`).
  */
 export function naturalCompare(a: string, b: string): number {
+  const lenA = a.length;
+  const lenB = b.length;
   let ia = 0;
   let ib = 0;
 
-  while (ia < a.length && ib < b.length) {
+  while (ia < lenA && ib < lenB) {
     const ca = a.charCodeAt(ia);
     const cb = b.charCodeAt(ib);
 
     if (isDigit(ca) && isDigit(cb)) {
       let endA = ia;
-      while (endA < a.length && isDigit(a.charCodeAt(endA))) endA += 1;
+      while (endA < lenA && isDigit(a.charCodeAt(endA))) endA += 1;
       let endB = ib;
-      while (endB < b.length && isDigit(b.charCodeAt(endB))) endB += 1;
+      while (endB < lenB && isDigit(b.charCodeAt(endB))) endB += 1;
 
-      const rawA = a.slice(ia, endA);
-      const rawB = b.slice(ib, endB);
-      const trimA = rawA.replace(/^0+/, '');
-      const trimB = rawB.replace(/^0+/, '');
+      let nzA = ia;
+      while (nzA < endA && a.charCodeAt(nzA) === 48) nzA += 1;
+      let nzB = ib;
+      while (nzB < endB && b.charCodeAt(nzB) === 48) nzB += 1;
 
-      if (trimA.length !== trimB.length) {
-        return trimA.length - trimB.length;
+      const sigLenA = endA - nzA;
+      const sigLenB = endB - nzB;
+      if (sigLenA !== sigLenB) {
+        return sigLenA - sigLenB;
       }
-      if (trimA !== trimB) {
-        return trimA < trimB ? -1 : 1;
+
+      for (let k = 0; k < sigLenA; k += 1) {
+        const diff = a.charCodeAt(nzA + k) - b.charCodeAt(nzB + k);
+        if (diff !== 0) {
+          return diff;
+        }
       }
-      if (rawA.length !== rawB.length) {
-        return rawA.length - rawB.length;
+
+      const rawLenA = endA - ia;
+      const rawLenB = endB - ib;
+      if (rawLenA !== rawLenB) {
+        return rawLenA - rawLenB;
       }
+
       ia = endA;
       ib = endB;
       continue;
     }
 
-    const la = a[ia]?.toLowerCase() ?? '';
-    const lb = b[ib]?.toLowerCase() ?? '';
-    if (la !== lb) {
-      return la < lb ? -1 : 1;
+    if (ca < 128 && cb < 128) {
+      const la = ca >= 65 && ca <= 90 ? ca + 32 : ca;
+      const lb = cb >= 65 && cb <= 90 ? cb + 32 : cb;
+      if (la !== lb) {
+        return la - lb;
+      }
+    } else {
+      const la = a.charAt(ia).toLowerCase();
+      const lb = b.charAt(ib).toLowerCase();
+      if (la !== lb) {
+        return la < lb ? -1 : 1;
+      }
     }
     ia += 1;
     ib += 1;
   }
 
-  return a.length - b.length;
+  return lenA - lenB;
 }
 
 export function sortFileEntries(

@@ -7,9 +7,11 @@
 /dist
 *.tsbuildinfo
 
-# Tauri generated artifacts
+# Tauri generated artifacts & sidecar binaries
 /src-tauri/gen
 /src-tauri/target
+/src-tauri/binaries/*.exe
+/dist-release
 
 # Local env / logs / OS junk
 .env

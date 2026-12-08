@@ -33,7 +33,7 @@ impl Default for LocalConPtyTransport {
 struct LocalPtySessionHandle {
     pid: u32,
     master: Arc<Mutex<Option<Box<dyn MasterPty + Send>>>>,
-    writer: Mutex<Option<Box<dyn Write + Send>>>,
+    writer: Arc<Mutex<Option<Box<dyn Write + Send>>>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
 }
 
@@ -170,17 +170,22 @@ impl PtyTransportPort for LocalConPtyTransport {
         })?;
 
         let master = Arc::new(Mutex::new(Some(pair.master)));
+        let writer = Arc::new(Mutex::new(Some(writer)));
         let (tx, rx) = mpsc::channel::<Vec<u8>>();
         let (exit_tx, exit_rx) = mpsc::channel::<Option<i32>>();
 
-        // Thread 1: Child waiter -> closes ConPTY master when process exits so ConPTY
-        // flushes final output and delivers EOF to the reader pipe.
+        // Thread 1: Child waiter -> closes ConPTY writer & master when process exits so ConPTY
+        // flushes final output and delivers EOF to the reader pipe even after external termination.
         let master_for_waiter = Arc::clone(&master);
+        let writer_for_waiter = Arc::clone(&writer);
         thread::Builder::new()
             .name(format!("qt-pty-wait-{pid}"))
             .spawn(move || {
                 let exit_code = child.wait().ok().map(|status| status.exit_code() as i32);
                 let _ = exit_tx.send(exit_code);
+                if let Ok(mut guard) = writer_for_waiter.lock() {
+                    let _ = guard.take();
+                }
                 if let Ok(mut guard) = master_for_waiter.lock() {
                     let _ = guard.take();
                 }
@@ -285,7 +290,7 @@ impl PtyTransportPort for LocalConPtyTransport {
         Ok(Arc::new(LocalPtySessionHandle {
             pid,
             master,
-            writer: Mutex::new(Some(writer)),
+            writer,
             killer: Mutex::new(killer),
         }))
     }
