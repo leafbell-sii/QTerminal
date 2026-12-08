@@ -3,7 +3,8 @@ use std::sync::Arc;
 use qterminal_core::ExplorerService;
 use qterminal_protocol::{
     AppError, AppErrorCode, AppResult, BatchOpResult, ClipboardFileEffect, ClipboardFiles,
-    ConflictPolicy, CreateItemResult, DirListing, DriveInfo, RenameItemResult,
+    ConflictPolicy, CreateItemResult, DirListing, DriveInfo, FileContentDto, RenameItemResult,
+    WriteFileResult,
 };
 use tauri::State;
 
@@ -143,4 +144,28 @@ pub fn explorer_clipboard_set(
 #[tauri::command]
 pub fn explorer_clipboard_get(state: State<'_, AppState>) -> AppResult<Option<ClipboardFiles>> {
     state.explorer_service.clipboard_get()
+}
+
+#[tauri::command]
+pub async fn explorer_read_file_preview(
+    state: State<'_, AppState>,
+    path: String,
+    max_bytes: Option<u64>,
+) -> AppResult<FileContentDto> {
+    run_blocking(state.explorer_service.clone(), move |svc| {
+        svc.read_file_preview(&path, max_bytes)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn explorer_write_text_file(
+    state: State<'_, AppState>,
+    path: String,
+    content: String,
+) -> AppResult<WriteFileResult> {
+    run_blocking(state.explorer_service.clone(), move |svc| {
+        svc.write_text_file(&path, &content)
+    })
+    .await
 }

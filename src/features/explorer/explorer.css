@@ -7,7 +7,9 @@
   position: relative;
   user-select: none;
   outline: none;
-  font-size: var(--font-size-ui, 13px);
+  font-size: var(--font-ui-size, 13px);
+  background: var(--bg-app);
+  color: var(--text-primary);
 }
 
 .qt-explorer-drivebar {
@@ -16,8 +18,8 @@
   gap: 4px;
   padding: 2px 6px;
   min-height: 24px;
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-bg-panel);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
   overflow-x: auto;
   flex-shrink: 0;
 }
@@ -26,7 +28,7 @@
   padding: 1px 6px;
   border-radius: 3px;
   font-size: 11px;
-  color: var(--color-text-secondary);
+  color: var(--text-secondary);
   background: transparent;
   border: 1px solid transparent;
   cursor: pointer;
@@ -34,19 +36,19 @@
 }
 
 .qt-explorer-drivebar__btn:hover {
-  background: var(--color-bg-hover);
-  color: var(--color-text-primary);
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .qt-explorer-drivebar__btn--active {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
 }
 
 .qt-explorer-drivebar__sep {
   width: 1px;
   height: 12px;
-  background: var(--color-border);
+  background: var(--border-subtle);
   margin: 0 2px;
   flex-shrink: 0;
 }
@@ -57,8 +59,8 @@
   gap: 4px;
   padding: 3px 6px;
   min-height: 28px;
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
   flex-shrink: 0;
 }
 
@@ -71,15 +73,15 @@
   border-radius: 3px;
   border: 1px solid transparent;
   background: transparent;
-  color: var(--color-text-secondary);
+  color: var(--text-secondary);
   cursor: pointer;
   font-size: 12px;
   flex-shrink: 0;
 }
 
 .qt-explorer-nav-btn:hover:not(:disabled) {
-  background: var(--color-bg-hover);
-  color: var(--color-text-primary);
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .qt-explorer-nav-btn:disabled {
@@ -88,8 +90,8 @@
 }
 
 .qt-explorer-nav-btn--active {
-  color: var(--color-accent);
-  border-color: var(--color-accent);
+  color: var(--accent-primary);
+  border-color: var(--accent-primary);
 }
 
 .qt-explorer-breadcrumbs {
@@ -100,9 +102,9 @@
   gap: 2px;
   height: 22px;
   padding: 0 6px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--border-subtle);
   border-radius: 3px;
-  background: var(--color-bg-base);
+  background: var(--bg-app);
   overflow: hidden;
   cursor: text;
 }
@@ -113,18 +115,18 @@
   border: none;
   border-radius: 2px;
   background: transparent;
-  color: var(--color-text-primary);
+  color: var(--text-primary);
   font-size: 12px;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .qt-explorer-crumb:hover {
-  background: var(--color-bg-hover);
+  background: var(--bg-hover);
 }
 
 .qt-explorer-crumb-sep {
-  color: var(--color-text-muted);
+  color: var(--text-muted);
   font-size: 11px;
 }
 
@@ -133,27 +135,93 @@
   min-width: 0;
   height: 22px;
   padding: 0 6px;
-  border: 1px solid var(--color-accent);
+  border: 1px solid var(--accent-primary);
   border-radius: 3px;
-  background: var(--color-bg-base);
-  color: var(--color-text-primary);
+  background: var(--bg-app);
+  color: var(--text-primary);
   font-size: 12px;
   font-family: var(--font-mono);
   outline: none;
 }
 
+/* Batch Selection Action Bar */
+.qt-explorer-batchbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-default);
+  background: var(--accent-subtle);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.qt-explorer-batchbar__count {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent-primary);
+  white-space: nowrap;
+}
+
+.qt-explorer-batchbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.qt-explorer-batchbar__btn {
+  height: 21px;
+  padding: 0 7px;
+  border-radius: 3px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.qt-explorer-batchbar__btn:hover {
+  background: var(--bg-hover);
+}
+
+.qt-explorer-batchbar__btn--danger {
+  border-color: var(--status-danger);
+  color: var(--status-danger);
+}
+
+.qt-explorer-batchbar__btn--danger:hover {
+  background: rgba(248, 113, 113, 0.16);
+}
+
 .qt-explorer-table-header {
   display: grid;
-  grid-template-columns: minmax(140px, 1fr) 68px 80px 124px;
+  grid-template-columns: 24px minmax(140px, 1fr) 58px 76px 116px;
   align-items: center;
   height: 24px;
   padding: 0 8px;
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-bg-panel);
-  color: var(--color-text-secondary);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
   font-size: 11px;
   font-weight: 600;
   flex-shrink: 0;
+}
+
+.qt-explorer-check-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qt-explorer-checkbox {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--accent-primary);
 }
 
 .qt-explorer-col-btn {
@@ -178,7 +246,7 @@
 }
 
 .qt-explorer-col-btn:hover {
-  color: var(--color-text-primary);
+  color: var(--text-primary);
 }
 
 .qt-explorer-viewport {
@@ -187,7 +255,7 @@
   overflow-y: auto;
   overflow-x: hidden;
   position: relative;
-  background: var(--color-bg-base);
+  background: var(--bg-app);
 }
 
 .qt-explorer-row {
@@ -197,7 +265,7 @@
   width: 100%;
   height: 24px;
   display: grid;
-  grid-template-columns: minmax(140px, 1fr) 68px 80px 124px;
+  grid-template-columns: 24px minmax(140px, 1fr) 58px 76px 116px;
   align-items: center;
   padding: 0 8px;
   cursor: default;
@@ -205,15 +273,19 @@
 }
 
 .qt-explorer-row:hover {
-  background: var(--color-bg-hover);
+  background: var(--bg-hover);
+}
+
+.qt-explorer-row--checked {
+  background: var(--accent-subtle);
 }
 
 .qt-explorer-row--selected {
-  background: rgba(59, 130, 246, 0.22);
+  background: var(--bg-selection);
 }
 
 .qt-explorer-row--selected:hover {
-  background: rgba(59, 130, 246, 0.3);
+  background: var(--bg-selection);
 }
 
 .qt-explorer-row--cut {
@@ -227,34 +299,103 @@
 .qt-explorer-cell-name {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
+  height: 100%;
   overflow: hidden;
-  padding-right: 6px;
+  padding-right: 4px;
 }
 
-.qt-explorer-icon {
-  width: 16px;
-  height: 16px;
+.qt-explorer-indent {
+  position: relative;
   flex-shrink: 0;
-  object-fit: contain;
+  height: 100%;
+  display: inline-block;
 }
 
-.qt-explorer-icon-fallback {
+.qt-explorer-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--border-subtle);
+}
+
+.qt-explorer-chevron {
   width: 16px;
   height: 16px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-secondary);
   font-size: 11px;
-  color: var(--color-text-secondary);
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+
+.qt-explorer-chevron:hover {
+  background: var(--bg-active);
+  color: var(--text-primary);
+}
+
+.qt-explorer-chevron--open {
+  color: var(--text-primary);
+}
+
+.qt-explorer-chevron-spacer {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.qt-explorer-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  display: block;
 }
 
 .qt-explorer-name-text {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.qt-explorer-preview-btn {
+  opacity: 0;
+  width: 20px;
+  height: 18px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 0;
+  transition: opacity 0.1s ease;
+}
+
+.qt-explorer-row:hover .qt-explorer-preview-btn,
+.qt-explorer-preview-btn:focus-visible {
+  opacity: 1;
+}
+
+.qt-explorer-preview-btn:hover {
+  background: var(--bg-elevated);
+  border-color: var(--border-default);
+  color: var(--accent-primary);
 }
 
 .qt-explorer-rename-wrap {
@@ -269,16 +410,16 @@
   width: 100%;
   height: 20px;
   padding: 0 4px;
-  border: 1px solid var(--color-accent);
+  border: 1px solid var(--accent-primary);
   border-radius: 2px;
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
+  background: var(--bg-surface);
+  color: var(--text-primary);
   font-size: 12px;
   outline: none;
 }
 
 .qt-explorer-rename-input--error {
-  border-color: var(--color-danger, #ef4444);
+  border-color: var(--status-danger);
 }
 
 .qt-explorer-rename-error {
@@ -288,14 +429,14 @@
   z-index: 20;
   padding: 2px 6px;
   border-radius: 3px;
-  background: var(--color-danger, #ef4444);
+  background: var(--status-danger);
   color: #fff;
   font-size: 11px;
   white-space: nowrap;
 }
 
 .qt-explorer-cell-muted {
-  color: var(--color-text-secondary);
+  color: var(--text-secondary);
   font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -310,7 +451,7 @@
 
 .qt-explorer-empty {
   padding: 20px 12px;
-  color: var(--color-text-muted);
+  color: var(--text-muted);
   text-align: center;
   font-size: 12px;
 }
@@ -318,7 +459,7 @@
 .qt-explorer-error-banner {
   padding: 4px 8px;
   background: rgba(239, 68, 68, 0.14);
-  color: var(--color-danger, #f87171);
+  color: var(--status-danger);
   border-bottom: 1px solid rgba(239, 68, 68, 0.35);
   font-size: 12px;
   display: flex;
@@ -332,8 +473,8 @@
   align-items: center;
   gap: 6px;
   padding: 3px 8px;
-  border-top: 1px solid var(--color-border);
-  background: var(--color-bg-panel);
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
   flex-shrink: 0;
 }
 
@@ -341,10 +482,10 @@
   flex: 1;
   height: 22px;
   padding: 0 6px;
-  border: 1px solid var(--color-accent);
+  border: 1px solid var(--accent-primary);
   border-radius: 3px;
-  background: var(--color-bg-base);
-  color: var(--color-text-primary);
+  background: var(--bg-app);
+  color: var(--text-primary);
   font-size: 12px;
   outline: none;
 }
@@ -355,9 +496,9 @@
   justify-content: space-between;
   height: 20px;
   padding: 0 8px;
-  border-top: 1px solid var(--color-border);
-  background: var(--color-bg-panel);
-  color: var(--color-text-muted);
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-muted);
   font-size: 11px;
   flex-shrink: 0;
 }
@@ -365,12 +506,12 @@
 .qt-explorer-menu {
   position: fixed;
   z-index: 1000;
-  min-width: 196px;
+  min-width: 210px;
   padding: 4px;
   border-radius: 6px;
-  border: 1px solid var(--color-border);
-  background: var(--color-bg-surface);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+  border: 1px solid var(--border-default);
+  background: var(--bg-elevated);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
 }
 
 .qt-explorer-menu__item {
@@ -382,14 +523,14 @@
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: var(--color-text-primary);
+  color: var(--text-primary);
   font-size: 12px;
   text-align: left;
   cursor: pointer;
 }
 
 .qt-explorer-menu__item:hover:not(:disabled) {
-  background: var(--color-bg-hover);
+  background: var(--bg-hover);
 }
 
 .qt-explorer-menu__item:disabled {
@@ -398,20 +539,20 @@
 }
 
 .qt-explorer-menu__item--danger {
-  color: #f87171;
+  color: var(--status-danger);
 }
 
 .qt-explorer-menu__sep {
   height: 1px;
   margin: 4px 2px;
-  background: var(--color-border);
+  background: var(--border-subtle);
 }
 
 .qt-explorer-modal-backdrop {
   position: fixed;
   inset: 0;
   z-index: 1100;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(0, 0, 0, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -422,9 +563,9 @@
   max-width: 92vw;
   padding: 16px;
   border-radius: 8px;
-  border: 1px solid var(--color-border);
-  background: var(--color-bg-surface);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  border: 1px solid var(--border-default);
+  background: var(--bg-elevated);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.52);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -434,13 +575,13 @@
   margin: 0;
   font-size: 14px;
   font-weight: 600;
-  color: var(--color-text-primary);
+  color: var(--text-primary);
 }
 
 .qt-explorer-modal__desc {
   margin: 0;
   font-size: 12px;
-  color: var(--color-text-secondary);
+  color: var(--text-secondary);
   line-height: 1.5;
 }
 
@@ -454,20 +595,20 @@
 .qt-explorer-btn {
   padding: 5px 10px;
   border-radius: 4px;
-  border: 1px solid var(--color-border);
-  background: var(--color-bg-panel);
-  color: var(--color-text-primary);
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-primary);
   font-size: 12px;
   cursor: pointer;
 }
 
 .qt-explorer-btn:hover {
-  background: var(--color-bg-hover);
+  background: var(--bg-hover);
 }
 
 .qt-explorer-btn--primary {
-  border-color: var(--color-accent);
-  background: var(--color-accent);
+  border-color: var(--accent-primary);
+  background: var(--accent-primary);
   color: #fff;
 }
 

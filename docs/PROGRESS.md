@@ -7,60 +7,52 @@
 
 ## 1. 현재 상태 (Current Status)
 
-* **현재 단계**: **Phase 0~6 전체 완료 (v0.1.0 릴리즈 패키징 및 자동 검증 완료)**
-* **기준 커밋**: `d33c424` (Initial commit) 이후 Phase 0~6 구현 미커밋 상태
-* **최종 Exit Gate**: Phase 6 통과 (2026-12-08)
-  * `cargo test --workspace --offline`: **134 passed** (`qterminal-protocol` 70, `qterminal-core` 42, `qterminal-infra` 19 [크래시 격리 3 포함], `qterminal-elevated-helper` 2, `src-tauri` 1)
+* **현재 단계**: **Phase 0~6 완료 + 실사용 UX 피드백 4건 & 탐색기 신규 기능 3건 반영 완료**
+* **기준 커밋**: `d33c424` (Initial commit) 이후 전체 구현 미커밋 상태
+* **최종 Exit Gate**: 통과 (2026-12-08)
+  * `cargo test --workspace --offline`: **141 passed** (`qterminal-protocol` 73, `qterminal-core` 44 [v1→v2 색상 마이그레이션 포함], `qterminal-infra` 21 [파일 미리보기/저장·크래시 격리 포함], `qterminal-elevated-helper` 2, `src-tauri` 1)
   * `cargo clippy --workspace --all-targets --offline -- -D warnings`: 경고 0건 통과
-  * `ts-rs` 60 bindings (`export_bindings` 61 passed) + `pnpm typecheck` / `pnpm build`: 청크 경고 0건 통과 (`vendor-xterm` 446KB, `vendor-react` 224KB, `index` 134KB)
+  * `ts-rs` 63 bindings (`export_bindings` 64 passed) + `pnpm typecheck` / `pnpm build`: 청크 경고 0건 통과
   * `pnpm lint` (ESLint 계층 경계 포함): 에러·경고 0건 통과
-  * `pnpm test` (Vitest 9 files / **45 passed** — `nfr.test.tsx` 3 포함): 통과
-  * **릴리즈 패키징 & NFR 실측**:
-    * NSIS 설치본: `dist-release/QTerminal_0.1.0_x64-setup.exe` (**2.77 MiB**, `qterminal-elevated-helper.exe` 사이드카 포함)
-    * 포터블 패키지: `dist-release/QTerminal-0.1.0-windows-x64-portable.zip` (**4.0 MB**, `portable.flag` 포함)
-    * 릴리즈 바이너리 실측 (`scripts/measure-nfr.ps1`): 콜드 스타트 **911.9 ms** (목표 ≤1500 ms), 메인 프로세스 Working Set **35.82 MB** (Private 7.2 MB), 10,000개 항목 정렬/필터/색상 매칭 **≤47 ms** (목표 ≤100 ms), 모드 전환 **<5 ms** (목표 ≤50 ms)
+  * `pnpm test` (Vitest 10 files / **49 passed** — 트리·마크다운·9종 레이아웃·NFR 포함): 통과
 
 ---
 
-## 2. Phase 로드맵 현황
+## 2. Phase 로드맵 & 추가 마일스톤 현황
 
-* [x] **Phase 0**: 워크스페이스 스캐폴드 & 가드레일 구축 (`Cargo.toml` 5 crates, Tauri v2, `ts-rs`, ESLint 경계, 토큰/i18n)
-* [x] **Phase 1**: 분할 트리 레이아웃 · 패널 탭 · Command Registry · ScanCode 단축키
-* [x] **Phase 2**: 파일 탐색기 엔진 & Windows OS 통합 (`CF_HDROP`, 휴지통, `notify`, `qt-icon://`, 가상 스크롤)
-* [x] **Phase 3**: ConPTY 터미널 엔진 · 쉘 드롭다운 · `xterm.js` Pool · WebGL 예산 · Broadcast
-* [x] **Phase 4**: 양방향 OSC 경로 동기화 · 드래그앤드롭 · UAC Elevated Helper & Named Pipe
-* [x] **Phase 5**: 프리셋 · 외부 프로그램 생명주기 · 설정 UI · 영속 저장소/마이그레이션
-* [x] **Phase 6**: 성능 NFR 계측/하드닝 · NSIS/포터블 패키징 · 크래시 격리 최종 검증
+* [x] **Phase 0~6**: 워크스페이스, 분할 트리, 파일 탐색기, ConPTY 터미널, OSC/DnD/UAC, 프리셋/설정, NFR/패키징
+* [x] **UX 폴리싱 & 탐색기 확장 (v0.1.1-dev)**:
+  * CSS 토큰 정합성 복구(우클릭 메뉴·쉘 드롭다운·모달 완전 불투명화 + 뷰포트 클램핑)
+  * VS Code 스타일 내장 SVG 아이콘(`FileIcon`, 열린/닫힌 폴더 + 확장자별) & Windows `http://qt-icon.localhost` URL 수정
+  * 파일 텍스트 색상 14개 규칙 세분화(`.txt`, `.md`, `.c/.h/.cpp`, `.rs`, `.ts/.js`, `.py` 등) + 라이트 테마 명도 보정 + `file-colors.json` v1→v2 자동 마이그레이션
+  * Windows 11 Snap 스타일 3×3 레이아웃 드롭다운(`LayoutPickerDropdown`) + **좌2·우1** 포함 9종 템플릿
+  * VS Code 스타일 폴더 인라인 트리 펼치기(`▸`/`▾` 지연 로딩·들여쓰기 가이드·`ArrowLeft`/`ArrowRight`, 더블클릭 이동 유지)
+  * 항상 표시 체크박스 + 헤더 전체선택 + 지속형 일괄 작업 바(복사·잘라내기·휴지통/영구 삭제·해제, 조상 경로 중복 제거)
+  * `Alt+Click` / 행 호버 `👁` / 우클릭 인라인 파일 뷰어 & 경량 에디터(`Ctrl+S` 저장, 한글 IME 보호, 마크다운 미리보기↔편집, 이미지 미리보기, 바이너리/2MB 초과 가드)
 
 ---
 
 ## 3. 다음 착수 작업 (Next Concrete Actions)
 
-1. 아래 **사용자 수동 검증 대기 항목 (Manual Smoke Queue)**을 실제 Windows 데스크톱 세션에서 확인(`dist-release/QTerminal_0.1.0_x64-setup.exe` 또는 포터블 `.zip` 실행).
-2. `powershell -ExecutionPolicy Bypass -File scripts\measure-nfr.ps1`를 일반 데스크톱 세션(CIM/WMI 허용)에서 실행해 WebView2 자식 프로세스 포함 유휴/4터미널 메모리 최종 확인.
-3. 수동 스모크 통과 후 전체 구현 스냅샷 커밋 및 v0.1.0 태그/배포.
+1. 실제 Windows 데스크톱 세션에서 `pnpm tauri dev` 또는 `pnpm package:release` 빌드본으로 신규 7개 UX 항목 및 Manual Smoke Queue 검증.
+2. 일반 데스크톱 세션에서 `powershell -ExecutionPolicy Bypass -File scripts\measure-nfr.ps1` 실행해 WebView2 포함 유휴/4터미널 메모리 최종 확인.
+3. 수동 검증 통과 후 전체 구현 스냅샷 커밋 및 태그/릴리즈.
 
 ---
 
 ## 4. 명세 대비 Delta & 구현 함정 메모 (최대 10줄)
 
 * **로컬 툴체인**: `rustc 1.100.0`, `node v26.13.1`, `pnpm 12.21.0`, WebView2 `158.0.4370.61`, VS 2022 Community MSVC `14.44.35207`.
-* **pnpm v12 빌드 스크립트 정책**: `package.json`의 `pnpm.*` 필드는 무시됨 → `pnpm-workspace.yaml`의 `allowBuilds: { esbuild: true }` 사용.
-* **샌드박스 내 MSVC 링커 탐색**: `vswhere`/COM 조회 제한으로 `link.exe not found` 발생 시 `vcvars64.bat` 로드 후 `cargo --offline` 실행.
-* **Windows ConPTY 외부 강제종료/EOF 함정**: `child.wait()` 직후 `writer`와 `master`를 둘 다 `take()`로 drop해야 외부 `TerminateProcess` 시에도 ConPTY 리더 파이프가 지연 없이 EOF를 전달함.
-* **Windows Named Pipe Overlapped & 샌드박스 DACL**: 단일 양방향 Named Pipe 동시 `ReadFile`/`WriteFile` 데드락 방지를 위해 `FILE_FLAG_OVERLAPPED` + 방향별 이벤트 필수. 운영(`ElevatedPipeTransport::new`)은 엄격 DACL 강제.
-* **Tauri v2 WebView2 가속키 차단**: `WebviewWindowBuilder::browser_accelerator_keys(cfg!(debug_assertions))`로 Release 차단 / Debug 허용.
-* **사이드카 `externalBin` 동기화**: `src-tauri/build.rs`가 `target/<profile>/qterminal-elevated-helper.exe`를 `src-tauri/binaries/qterminal-elevated-helper-x86_64-pc-windows-msvc.exe`로 자동 동기화하며, 릴리즈 패키징은 `pnpm package:release` (`scripts/package-release.ps1`) 사용.
-* **FE 계층 주입 패턴**: `features/layout` ↔ `features/explorer`·`features/terminal` 직접 임포트 금지 → `App.tsx`에서 `renderPaneBody` 주입 및 `src/shared/backend/useBackend.ts` 사용.
-* **`ts-rs` `BTreeMap` 임포트**: `#[ts(type = "Record<string, T>")]`는 `import type { T }` 생성을 생략하므로 복합 값 타입의 `BTreeMap`에는 기본 매핑(`{ [key in string]?: T }`)을 사용.
+* **샌드박스 내 MSVC 링커 탐색**: `link.exe not found` 발생 시 `vcvars64.bat` 로드 후 `cargo --offline` 실행.
+* **Tauri v2 Windows 커스텀 스킴 URL**: WebView2에서는 `qt-icon://localhost/...`가 실패하고 `http://qt-icon.localhost/...` 형식이어야 함(`iconUrl.ts` 수정 완료).
+* **CSS 디자인 토큰**: 모든 컴포넌트 CSS는 `tokens.css`의 `--bg-app`/`--bg-surface`/`--bg-elevated`/`--border-subtle`/`--border-default`만 사용(`--color-*`/`--bg-surface-elevated` 금지).
+* **Windows ConPTY 외부 강제종료/EOF**: `child.wait()` 직후 `writer`와 `master`를 둘 다 `take()`로 drop해야 `TerminateProcess` 시에도 리더가 즉시 EOF 수신.
+* **인라인 뷰어 트리거 & 다중 선택**: `Ctrl+Click`은 기존 다중 선택 유지, 인라인 뷰어/에디터는 `Alt+Click` · 행 호버 `👁` · 우클릭 메뉴로 진입.
+* **파일 색상 스키마 v2**: `FILE_COLORS_SCHEMA_VERSION = 2`. v1 기본 7종 규칙만 v2 14종으로 자동 업그레이드하고 사용자 커스텀 규칙은 보존.
 
 ---
 
 ## 5. 사용자 수동 검증 대기 항목 (Manual Smoke Queue)
 
-* **Phase 1**: 한글 103/106 키보드 IME 조합 중 단축키 오작동 없음, `Lang1`/`Lang2` 통과, ``Ctrl + ` `` 모드 전환, `Ctrl+Alt+1~4` / `Ctrl+Alt+Arrows` 포커스 이동, `Ctrl+Shift+Enter` Zoom 복원, 분할선 드래그·더블클릭(0.5 복원).
-* **Phase 2**: 외부 Windows 탐색기 ↔ QTerminal 간 `Ctrl+C`/`Ctrl+X`/`Ctrl+V`(`CF_HDROP`) 양방향 복붙, `Delete`/`Shift+Delete`, `F2` 스마트 이름 변경, `qt-icon://` 아이콘, 우클릭 `Windows 탐색기에서 보기`.
-* **Phase 3**: PowerShell/CMD/Git Bash/WSL 쉘 전환(`Ctrl+Shift+S`), 한글 출력, 유지 중 터미널 전환 속도(≤50ms), `Ctrl+C` 쉘 인터럽트 / `Ctrl+Shift+C`/`V` 복붙, `Ctrl+Shift+B` 브로드캐스트.
-* **Phase 4**: 터미널 `cd` ↔ 탐색기 양방향 OSC 동기화(에코 루프 없음), `vim`/`python` 실행 중 탐색기 이동 시 stdin 미주입 + `⏳ 동기화 대기` 배지, `Ctrl+Shift+L` 동기화 잠금, 내부/외부 드래그앤드롭, 관리자 쉘 UAC 승인/취소.
-* **Phase 5**: `Ctrl+Shift+P` 커맨드 팔레트 프리셋 전환/편집/삭제, 미신뢰 프리셋 시작 명령어 확인 모달, 외부 프로그램 N개 실행(`skip_if_running`/`keep`/`close_graceful`/`terminate`), 설정 모달(테마/밀도/폰트/한·영 i18n/파일 색상/단축키 녹화+충돌 경고/커스텀 쉘), 앱 재시작 시 `session.json` 복원.
-* **Phase 6**: NSIS 설치본(`QTerminal_0.1.0_x64-setup.exe`) 설치·제거 및 포터블(`.zip` + `portable.flag`) `./data/` 저장 확인, 일반 세션에서 WebView2 포함 유휴(≤150MB)/4터미널(≤300MB) 메모리 실측.
+* **신규 UX 7종**: VS Code 스타일 SVG 아이콘(다크/라이트), 상단 Snap 레이아웃 드롭다운(좌2·우1 등 9종), 우클릭 메뉴·쉘 드롭다운 불투명성, `.txt`/`.c`/`.md`/`.rs` 등 텍스트 색상 구분, 폴더 `▸` 트리 펼치기 & 더블클릭 워크스페이스 이동, 체크박스 일괄 삭제 바(다른 행 클릭 시 체크 유지), `Alt+Click`/`👁` 인라인 뷰어·편집·`Ctrl+S` 저장·마크다운 미리보기·이미지 미리보기.
+* **기존 핵심 스모크**: 한글 103/106 IME, `CF_HDROP` 외부 탐색기 양방향 복붙, 4종 쉘 + 양방향 OSC 동기화, UAC 관리자 쉘, 프리셋/외부앱, NSIS/포터블 패키징.

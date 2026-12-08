@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FileEntry } from '@/contracts/generated';
 import type { Translator } from '@/shared/i18n';
 
@@ -10,9 +10,11 @@ export interface ContextMenuState {
 
 interface ContextMenuProps {
   menu: ContextMenuState;
-  selectedCount: number;
+  actionTargetCount: number;
+  canRename: boolean;
   onClose: () => void;
   onOpen: () => void;
+  onOpenInlineViewer: () => void;
   onOpenTerminalHere: () => void;
   onCopy: () => void;
   onCut: () => void;
@@ -28,9 +30,11 @@ interface ContextMenuProps {
 
 export function ContextMenu({
   menu,
-  selectedCount,
+  actionTargetCount,
+  canRename,
   onClose,
   onOpen,
+  onOpenInlineViewer,
   onOpenTerminalHere,
   onCopy,
   onCut,
@@ -43,6 +47,25 @@ export function ContextMenu({
   onRevealInOs,
   t,
 }: ContextMenuProps) {
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState({ left: menu.x, top: menu.y });
+
+  useLayoutEffect(() => {
+    const el = menuRef.current;
+    if (!el) {
+      setPos({ left: menu.x, top: menu.y });
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    const pad = 8;
+    const maxLeft = Math.max(pad, window.innerWidth - rect.width - pad);
+    const maxTop = Math.max(pad, window.innerHeight - rect.height - pad);
+    setPos({
+      left: Math.min(Math.max(pad, menu.x), maxLeft),
+      top: Math.min(Math.max(pad, menu.y), maxTop),
+    });
+  }, [menu.x, menu.y]);
+
   useEffect(() => {
     const close = () => onClose();
     const onKey = (e: KeyboardEvent) => {
@@ -56,7 +79,10 @@ export function ContextMenu({
     };
   }, [onClose]);
 
-  const hasSelection = selectedCount > 0;
+  const hasTargets = actionTargetCount > 0;
+  const isTargetFile = menu.targetEntry !== null && menu.targetEntry.kind !== 'directory';
+  const countSuffix = actionTargetCount > 1 ? ` (${actionTargetCount})` : '';
+
   const run = (fn: () => void) => {
     onClose();
     fn();
@@ -64,14 +90,24 @@ export function ContextMenu({
 
   return (
     <div
+      ref={menuRef}
       className="qt-explorer-menu"
-      style={{ left: menu.x, top: menu.y }}
+      style={{ left: pos.left, top: pos.top }}
       onPointerDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {hasSelection && (
+      {menu.targetEntry && (
         <button type="button" className="qt-explorer-menu__item" onClick={() => run(onOpen)}>
           {t('explorer.menuOpen')}
+        </button>
+      )}
+      {isTargetFile && (
+        <button
+          type="button"
+          className="qt-explorer-menu__item"
+          onClick={() => run(onOpenInlineViewer)}
+        >
+          {t('explorer.menuOpenInlineViewer')}
         </button>
       )}
       <button
@@ -87,18 +123,18 @@ export function ContextMenu({
       <button
         type="button"
         className="qt-explorer-menu__item"
-        disabled={!hasSelection}
+        disabled={!hasTargets}
         onClick={() => run(onCopy)}
       >
-        {t('explorer.menuCopy')}
+        {`${t('explorer.menuCopy')}${countSuffix}`}
       </button>
       <button
         type="button"
         className="qt-explorer-menu__item"
-        disabled={!hasSelection}
+        disabled={!hasTargets}
         onClick={() => run(onCut)}
       >
-        {t('explorer.menuCut')}
+        {`${t('explorer.menuCut')}${countSuffix}`}
       </button>
       <button type="button" className="qt-explorer-menu__item" onClick={() => run(onPaste)}>
         {t('explorer.menuPaste')}
@@ -116,7 +152,7 @@ export function ContextMenu({
       <button
         type="button"
         className="qt-explorer-menu__item"
-        disabled={selectedCount !== 1}
+        disabled={!canRename}
         onClick={() => run(onRename)}
       >
         {t('explorer.menuRename')}
@@ -124,18 +160,18 @@ export function ContextMenu({
       <button
         type="button"
         className="qt-explorer-menu__item"
-        disabled={!hasSelection}
+        disabled={!hasTargets}
         onClick={() => run(() => onDelete(false))}
       >
-        {t('explorer.menuDelete')}
+        {`${t('explorer.menuDelete')}${countSuffix}`}
       </button>
       <button
         type="button"
         className="qt-explorer-menu__item qt-explorer-menu__item--danger"
-        disabled={!hasSelection}
+        disabled={!hasTargets}
         onClick={() => run(() => onDelete(true))}
       >
-        {t('explorer.menuDeletePermanent')}
+        {`${t('explorer.menuDeletePermanent')}${countSuffix}`}
       </button>
 
       <div className="qt-explorer-menu__sep" />

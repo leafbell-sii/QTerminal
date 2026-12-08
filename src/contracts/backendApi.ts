@@ -13,6 +13,7 @@ import type {
   ExternalAppApplyReport,
   ExternalAppStatusChangedEvent,
   FileColorConfig,
+  FileContentDto,
   FsDirChangedEvent,
   KeybindingOverridesFile,
   Preset,
@@ -26,6 +27,7 @@ import type {
   TerminalSpawnResponse,
   TerminalSyncCdResponse,
   TrackedProcessDto,
+  WriteFileResult,
 } from './generated';
 
 export type Unsubscribe = () => void;
@@ -61,6 +63,8 @@ export interface BackendApi {
   explorerRevealInOs(path: string): Promise<void>;
   explorerClipboardSet(paths: string[], effect: ClipboardFileEffect): Promise<void>;
   explorerClipboardGet(): Promise<ClipboardFiles | null>;
+  explorerReadFilePreview(path: string, maxBytes?: number): Promise<FileContentDto>;
+  explorerWriteTextFile(path: string, content: string): Promise<WriteFileResult>;
 
   shellListProfiles(): Promise<ShellProfile[]>;
   terminalSpawn(

@@ -2,8 +2,10 @@ use std::sync::Arc;
 
 use qterminal_protocol::{
     AppResult, BatchOpResult, ClipboardFileEffect, ClipboardFiles, ConflictPolicy,
-    CreateItemResult, DirListing, DriveInfo, RenameItemResult,
+    CreateItemResult, DirListing, DriveInfo, FileContentDto, RenameItemResult, WriteFileResult,
 };
+
+pub const DEFAULT_PREVIEW_MAX_BYTES: u64 = 2 * 1024 * 1024;
 
 use crate::explorer::{sort_entries, validate_windows_filename, SortField, SortOrder};
 use crate::ports::{ClipboardPort, FileSystemPort, IconPort, WatcherPort};
@@ -93,6 +95,19 @@ impl ExplorerService {
         let result = self.fs.delete_items(targets, permanent);
         self.restore_surviving_watches(suspended);
         result
+    }
+
+    pub fn read_file_preview(
+        &self,
+        path: &str,
+        max_bytes: Option<u64>,
+    ) -> AppResult<FileContentDto> {
+        let limit = max_bytes.unwrap_or(DEFAULT_PREVIEW_MAX_BYTES);
+        self.fs.read_file_preview(path, limit)
+    }
+
+    pub fn write_text_file(&self, path: &str, content: &str) -> AppResult<WriteFileResult> {
+        self.fs.write_text_file(path, content)
     }
 
     pub fn open_default(&self, path: &str) -> AppResult<()> {
@@ -204,6 +219,26 @@ mod tests {
             Ok(BatchOpResult {
                 succeeded: targets.to_vec(),
                 failed: vec![],
+            })
+        }
+
+        fn read_file_preview(&self, path: &str, _max_bytes: u64) -> AppResult<FileContentDto> {
+            Ok(FileContentDto {
+                path: path.to_string(),
+                kind: qterminal_protocol::FilePreviewKind::Text,
+                content: Some("hello".to_string()),
+                mime_type: Some("text/plain".to_string()),
+                size_bytes: 5,
+                is_read_only: false,
+                line_ending: "LF".to_string(),
+            })
+        }
+
+        fn write_text_file(&self, path: &str, content: &str) -> AppResult<WriteFileResult> {
+            Ok(WriteFileResult {
+                path: path.to_string(),
+                bytes_written: content.len() as u64,
+                modified_ms: 1_700_000_000_000,
             })
         }
 

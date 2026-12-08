@@ -121,8 +121,8 @@
   gap: 12px;
   padding: 4px 12px;
   font-size: 12px;
-  background: var(--bg-surface-elevated, #2c313c);
-  border-bottom: 1px solid var(--border-subtle, #3e4451);
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .app-notice-banner--error {

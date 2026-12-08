@@ -7,7 +7,7 @@ use crate::{FileColorConfig, LayoutNodeDto, PresetPaneDto, ShellProfile};
 
 pub const SETTINGS_SCHEMA_VERSION: u32 = 1;
 pub const KEYBINDINGS_SCHEMA_VERSION: u32 = 1;
-pub const FILE_COLORS_SCHEMA_VERSION: u32 = 1;
+pub const FILE_COLORS_SCHEMA_VERSION: u32 = 2;
 pub const SESSION_SCHEMA_VERSION: u32 = 1;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]

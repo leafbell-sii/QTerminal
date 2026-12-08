@@ -34,7 +34,7 @@ export function FileColorsTab({ config, t, onChange }: FileColorsTabProps) {
   };
 
   const resetDefaults = () => {
-    onChange({ schemaVersion: 1, rules: [...DEFAULT_FILE_COLOR_RULES] });
+    onChange({ schemaVersion: 2, rules: [...DEFAULT_FILE_COLOR_RULES] });
   };
 
   return (

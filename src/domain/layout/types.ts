@@ -8,11 +8,15 @@ export type SplitDirection = 'horizontal' | 'vertical';
 export type FocusDirection = 'up' | 'down' | 'left' | 'right';
 
 export type LayoutTemplateId =
-  | 'quad_2x2'
+  | 'single'
   | 'dual_horizontal'
   | 'dual_vertical'
+  | 'triple_left2_right1'
+  | 'triple_left1_right2'
   | 'triple_top2_bottom1'
-  | 'triple_left1_right2';
+  | 'triple_top1_bottom2'
+  | 'triple_columns'
+  | 'quad_2x2';
 
 export type LayoutNode =
   | {

@@ -1,6 +1,6 @@
 use qterminal_protocol::{
     AppResult, BatchOpResult, ClipboardFileEffect, ClipboardFiles, ConflictPolicy,
-    CreateItemResult, DirListing, DriveInfo, RenameItemResult,
+    CreateItemResult, DirListing, DriveInfo, FileContentDto, RenameItemResult, WriteFileResult,
 };
 
 pub trait FileSystemPort: Send + Sync {
@@ -22,6 +22,8 @@ pub trait FileSystemPort: Send + Sync {
     fn create_dir(&self, parent: &str, name: &str) -> AppResult<CreateItemResult>;
     fn create_file(&self, parent: &str, name: &str) -> AppResult<CreateItemResult>;
     fn delete_items(&self, targets: &[String], permanent: bool) -> AppResult<BatchOpResult>;
+    fn read_file_preview(&self, path: &str, max_bytes: u64) -> AppResult<FileContentDto>;
+    fn write_text_file(&self, path: &str, content: &str) -> AppResult<WriteFileResult>;
     fn open_default(&self, path: &str) -> AppResult<()>;
     fn reveal_in_os(&self, path: &str) -> AppResult<()>;
     fn path_exists(&self, path: &str) -> bool;

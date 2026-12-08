@@ -28,7 +28,9 @@ export type { ExternalAppStatusChangedEvent } from './ExternalAppStatusChangedEv
 export type { FavoriteEntry } from './FavoriteEntry';
 export type { FileColorConfig } from './FileColorConfig';
 export type { FileColorRule } from './FileColorRule';
+export type { FileContentDto } from './FileContentDto';
 export type { FileEntry } from './FileEntry';
+export type { FilePreviewKind } from './FilePreviewKind';
 export type { FontSettings } from './FontSettings';
 export type { FsDirChangedEvent } from './FsDirChangedEvent';
 export type { KeybindingOverridesFile } from './KeybindingOverridesFile';
@@ -60,3 +62,4 @@ export type { ThemeMode } from './ThemeMode';
 export type { TrackedProcessDto } from './TrackedProcessDto';
 export type { UiDensity } from './UiDensity';
 export type { WindowBounds } from './WindowBounds';
+export type { WriteFileResult } from './WriteFileResult';

@@ -60,8 +60,11 @@ describe('domain/layout tree operations', () => {
     expect(afterRemove).toEqual({ type: 'leaf', paneId: 'pane-2' });
   });
 
-  it('provides 1-based pre-order pane indexing for all 5 templates', () => {
-    expect(LAYOUT_TEMPLATE_IDS).toHaveLength(5);
+  it('provides 1-based pre-order pane indexing for all 9 templates', () => {
+    expect(LAYOUT_TEMPLATE_IDS).toHaveLength(9);
+
+    const single = createLayoutFromTemplate('single');
+    expect(collectPaneIds(single)).toEqual(['pane-1']);
 
     const quad = createLayoutFromTemplate('quad_2x2');
     expect(collectPaneIds(quad)).toEqual(['pane-1', 'pane-2', 'pane-3', 'pane-4']);
@@ -73,8 +76,17 @@ describe('domain/layout tree operations', () => {
     const tripleTop = createLayoutFromTemplate('triple_top2_bottom1');
     expect(collectPaneIds(tripleTop)).toEqual(['pane-1', 'pane-2', 'pane-3']);
 
+    const tripleBottom = createLayoutFromTemplate('triple_top1_bottom2');
+    expect(collectPaneIds(tripleBottom)).toEqual(['pane-1', 'pane-2', 'pane-3']);
+
     const tripleLeft = createLayoutFromTemplate('triple_left1_right2');
     expect(collectPaneIds(tripleLeft)).toEqual(['pane-1', 'pane-2', 'pane-3']);
+
+    const tripleLeft2 = createLayoutFromTemplate('triple_left2_right1');
+    expect(collectPaneIds(tripleLeft2)).toEqual(['pane-1', 'pane-3', 'pane-2']);
+
+    const tripleCols = createLayoutFromTemplate('triple_columns');
+    expect(collectPaneIds(tripleCols)).toEqual(['pane-1', 'pane-2', 'pane-3']);
 
     const dualH = createLayoutFromTemplate('dual_horizontal');
     expect(collectPaneIds(dualH)).toEqual(['pane-1', 'pane-2']);
@@ -127,5 +139,15 @@ describe('domain/layout geometry & directional focus', () => {
     expect(findNeighborInDirection(triple, 'pane-3', 'up')).toBe('pane-2');
     const rightFromLeft = findNeighborInDirection(triple, 'pane-1', 'right');
     expect(['pane-2', 'pane-3']).toContain(rightFromLeft);
+  });
+
+  it('navigates asymmetric triple_left2_right1 correctly', () => {
+    const triple = createLayoutFromTemplate('triple_left2_right1');
+    expect(findNeighborInDirection(triple, 'pane-1', 'right')).toBe('pane-2');
+    expect(findNeighborInDirection(triple, 'pane-3', 'right')).toBe('pane-2');
+    expect(findNeighborInDirection(triple, 'pane-1', 'down')).toBe('pane-3');
+    expect(findNeighborInDirection(triple, 'pane-3', 'up')).toBe('pane-1');
+    const leftFromRight = findNeighborInDirection(triple, 'pane-2', 'left');
+    expect(['pane-1', 'pane-3']).toContain(leftFromRight);
   });
 });

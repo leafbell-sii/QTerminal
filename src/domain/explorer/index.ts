@@ -5,7 +5,11 @@ export {
   type DropModifiers,
   type DropOperation,
 } from './dropAction';
-export { DEFAULT_FILE_COLOR_RULES, matchFileColor } from './fileColor';
+export {
+  adjustColorForTheme,
+  DEFAULT_FILE_COLOR_RULES,
+  matchFileColor,
+} from './fileColor';
 export {
   filterEntries,
   formatFileSize,
@@ -14,7 +18,29 @@ export {
   parseBreadcrumbs,
   validateWindowsFilename,
 } from './filename';
+export {
+  parseInlineMarkdown,
+  parseMarkdown,
+  type MarkdownBlock,
+  type MarkdownInline,
+  type MarkdownListItem,
+} from './markdown';
 export { naturalCompare, sortFileEntries } from './naturalSort';
+export {
+  canEditInInlineViewer,
+  INLINE_EDIT_MAX_BYTES,
+  INLINE_PREVIEW_MAX_BYTES,
+  isMarkdownExtension,
+  isRasterImageExtension,
+  restoreLineEndings,
+} from './previewKind';
+export {
+  buildFlattenedTreeRows,
+  deduplicateAncestorPaths,
+  normalizeWinPathKey,
+  type BuildTreeRowsParams,
+  type TreeRow,
+} from './treeModel';
 export type {
   BreadcrumbSegment,
   ExplorerEntryKind,

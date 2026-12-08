@@ -37,11 +37,7 @@ impl ConfigService {
             KEYBINDINGS_SCHEMA_VERSION,
             KeybindingOverridesFile::default,
         )?;
-        let file_colors = self.load_or_default(
-            FILE_COLORS_FILE,
-            FILE_COLORS_SCHEMA_VERSION,
-            default_file_color_config,
-        )?;
+        let file_colors = self.load_file_colors()?;
         let session = self.load_optional::<SessionState>(SESSION_FILE, SESSION_SCHEMA_VERSION)?;
 
         Ok(AllConfigBundle {
@@ -72,6 +68,21 @@ impl ConfigService {
     pub fn save_session(&self, mut session: SessionState) -> AppResult<()> {
         session.schema_version = SESSION_SCHEMA_VERSION;
         self.write_json(SESSION_FILE, &session)
+    }
+
+    fn load_file_colors(&self) -> AppResult<FileColorConfig> {
+        let Some(raw) = self.storage.read_raw(FILE_COLORS_FILE)? else {
+            return Ok(default_file_color_config());
+        };
+        let migrator =
+            SchemaMigrator::new(FILE_COLORS_SCHEMA_VERSION).with_step(1, migrate_file_colors_v1_to_v2);
+        let outcome = migrator.migrate_str::<FileColorConfig>(&raw)?;
+        if let Some(from_version) = outcome.migrated_from {
+            self.storage
+                .backup_version(FILE_COLORS_FILE, from_version, &raw)?;
+            self.write_json(FILE_COLORS_FILE, &outcome.value)?;
+        }
+        Ok(outcome.value)
     }
 
     fn load_or_default<T, F>(
@@ -118,6 +129,30 @@ impl ConfigService {
         })?;
         self.storage.write_atomic(relative_path, &json)
     }
+}
+
+fn migrate_file_colors_v1_to_v2(value: &mut serde_json::Value) -> AppResult<()> {
+    const LEGACY_IDS: &[&str] = &["dir", "exec", "archive", "code", "config", "media", "doc"];
+    let is_legacy_default = value
+        .get("rules")
+        .and_then(|r| r.as_array())
+        .map(|arr| {
+            arr.len() == LEGACY_IDS.len()
+                && arr
+                    .iter()
+                    .zip(LEGACY_IDS.iter())
+                    .all(|(item, expected)| item.get("id").and_then(|v| v.as_str()) == Some(*expected))
+        })
+        .unwrap_or(false);
+
+    if is_legacy_default {
+        let upgraded = serde_json::to_value(default_file_color_config()).map_err(|err| {
+            AppError::new(AppErrorCode::InternalError, "error.configSerializeFailed")
+                .with_detail(err.to_string())
+        })?;
+        *value = upgraded;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -205,5 +240,55 @@ mod tests {
             *storage.backups.lock().unwrap(),
             vec![(KEYBINDINGS_FILE.to_string(), 0)]
         );
+    }
+
+    #[test]
+    fn migrates_legacy_v1_default_file_colors_to_v2_palette() {
+        let storage = Arc::new(MemoryStorage::default());
+        let legacy = serde_json::json!({
+            "schemaVersion": 1,
+            "rules": [
+                {"id":"dir","label":"폴더","entryKind":"directory","extensions":[],"color":"#61AFEF","bold":true,"enabled":true},
+                {"id":"exec","label":"실행","entryKind":"file","extensions":["exe"],"color":"#98C379","bold":false,"enabled":true},
+                {"id":"archive","label":"압축","entryKind":"file","extensions":["zip"],"color":"#E06C75","bold":false,"enabled":true},
+                {"id":"code","label":"코드","entryKind":"file","extensions":["rs"],"color":"#E5C07B","bold":false,"enabled":true},
+                {"id":"config","label":"설정","entryKind":"file","extensions":["json"],"color":"#C678DD","bold":false,"enabled":true},
+                {"id":"media","label":"미디어","entryKind":"file","extensions":["png"],"color":"#56B6C2","bold":false,"enabled":true},
+                {"id":"doc","label":"문서","entryKind":"file","extensions":["txt"],"color":"#ABB2BF","bold":false,"enabled":true}
+            ]
+        });
+        storage
+            .write_atomic(FILE_COLORS_FILE, &legacy.to_string())
+            .unwrap();
+
+        let service = ConfigService::new(storage.clone());
+        let bundle = service.load_all().unwrap();
+        assert_eq!(bundle.file_colors.schema_version, 2);
+        assert!(bundle.file_colors.rules.iter().any(|r| r.id == "c_cpp"));
+        assert!(bundle.file_colors.rules.iter().any(|r| r.id == "text"));
+        assert_eq!(
+            *storage.backups.lock().unwrap(),
+            vec![(FILE_COLORS_FILE.to_string(), 1)]
+        );
+    }
+
+    #[test]
+    fn preserves_custom_v1_file_colors_during_v2_migration() {
+        let storage = Arc::new(MemoryStorage::default());
+        let custom = serde_json::json!({
+            "schemaVersion": 1,
+            "rules": [
+                {"id":"my-custom","label":"Custom","entryKind":"file","extensions":["foo"],"color":"#FF00FF","bold":true,"enabled":true}
+            ]
+        });
+        storage
+            .write_atomic(FILE_COLORS_FILE, &custom.to_string())
+            .unwrap();
+
+        let service = ConfigService::new(storage);
+        let bundle = service.load_all().unwrap();
+        assert_eq!(bundle.file_colors.schema_version, 2);
+        assert_eq!(bundle.file_colors.rules.len(), 1);
+        assert_eq!(bundle.file_colors.rules[0].id, "my-custom");
     }
 }

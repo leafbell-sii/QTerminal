@@ -15,7 +15,7 @@
   display: flex;
   flex-direction: column;
   background: var(--bg-surface);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-default);
   border-radius: 6px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   overflow: hidden;
@@ -89,7 +89,7 @@
   display: flex;
   flex-direction: column;
   background: var(--bg-surface);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-default);
   border-radius: 6px;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
   overflow: hidden;
@@ -173,7 +173,7 @@
   padding: 0 8px;
   border: 1px solid var(--border-subtle);
   border-radius: 4px;
-  background: var(--bg-base);
+  background: var(--bg-app);
   color: var(--text-primary);
   font-size: 12px;
 }
@@ -244,7 +244,7 @@
   gap: 8px;
   padding: 6px 8px;
   border-radius: 4px;
-  background: var(--bg-base);
+  background: var(--bg-app);
   border: 1px solid var(--border-subtle);
   font-size: 12px;
 }

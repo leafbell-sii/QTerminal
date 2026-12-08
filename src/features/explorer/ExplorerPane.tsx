@@ -2,10 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DirListing, FileEntry } from '@/contracts/generated';
 import { dispatchCommand } from '@/domain/commands';
 import {
-  filterEntries,
+  buildFlattenedTreeRows,
   isValidExplorerDropTarget,
   resolveExplorerDropOperation,
-  sortFileEntries,
   type SortField,
   type SortOrder,
 } from '@/domain/explorer';
@@ -14,13 +13,18 @@ import { useBackendApi, useIsLiveBackend } from '@/shared/backend/useBackend';
 import type { Translator } from '@/shared/i18n';
 import { useExplorerStore } from '@/stores/explorerStore';
 import { useLayoutStore } from '@/stores/layoutStore';
+import { useSettingsStore } from '@/stores/settingsStore';
 import { useUiStore } from '@/stores/uiStore';
 import { AddressBar } from './AddressBar';
 import { ContextMenu, type ContextMenuState } from './ContextMenu';
 import { DriveBar } from './DriveBar';
 import { ConfirmDeleteModal, ConflictModal, CreateItemModal } from './ExplorerModals';
 import { FileTable } from './FileTable';
+import { InlineFileViewer } from './InlineFileViewer';
+import { SelectionActionBar } from './SelectionActionBar';
 import { useExplorerActions } from './useExplorerActions';
+import { useExplorerSelection } from './useExplorerSelection';
+import { useExplorerTree } from './useExplorerTree';
 import './explorer.css';
 
 const INTERNAL_DRAG_MIME = 'application/x-qterminal-paths';
@@ -35,6 +39,7 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
   const api = useBackendApi();
   const isLiveBackend = useIsLiveBackend();
 
+  const theme = useSettingsStore((s) => s.theme);
   const drives = useExplorerStore((s) => s.drives);
   const favorites = useExplorerStore((s) => s.favorites);
   const cutPaths = useExplorerStore((s) => s.cutPaths);
@@ -57,15 +62,21 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
   const [filterQuery, setFilterQuery] = useState('');
   const [filterOpen, setFilterOpen] = useState(false);
   const [editingAddress, setEditingAddress] = useState(false);
-  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => new Set());
-  const [anchorIndex, setAnchorIndex] = useState(-1);
-  const [focusedIndex, setFocusedIndex] = useState(-1);
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const [viewingEntry, setViewingEntry] = useState<FileEntry | null>(null);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const filterInputRef = useRef<HTMLInputElement | null>(null);
   const watchId = `${paneId}:${tab.id}`;
+
+  const tree = useExplorerTree({
+    api,
+    isLiveBackend,
+    rootPath: tab.path,
+    showHiddenFiles,
+    onError: setErrorMsg,
+  });
 
   const loadDirectory = useCallback(
     async (targetPath: string) => {
@@ -81,20 +92,19 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
         if (res.path !== tab.path) {
           setTabPath(paneId, res.path, tab.id);
         }
+        await tree.refreshExpandedFolders();
       } catch (err) {
         setErrorMsg(err instanceof Error ? err.message : String(err));
       }
     },
-    [api, isLiveBackend, paneId, setTabPath, showHiddenFiles, tab.id, tab.path],
+    [api, isLiveBackend, paneId, setTabPath, showHiddenFiles, tab.id, tab.path, tree],
   );
 
   useEffect(() => {
-    setSelectedPaths(new Set());
-    setAnchorIndex(-1);
-    setFocusedIndex(-1);
     setRenamingPath(null);
     setFilterQuery('');
     setFilterOpen(false);
+    setViewingEntry(null);
     void loadDirectory(tab.path);
   }, [tab.path, showHiddenFiles, loadDirectory]);
 
@@ -122,16 +132,33 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
     };
   }, [api, isLiveBackend, loadDirectory, tab.path, watchId]);
 
-  const visibleEntries = useMemo(() => {
-    const sorted = sortFileEntries(listing?.entries ?? [], sortField, sortOrder, foldersFirst);
-    return filterEntries(sorted, filterQuery);
-  }, [listing, sortField, sortOrder, foldersFirst, filterQuery]);
-
-  const selectedEntries = useMemo(
-    () => visibleEntries.filter((e) => selectedPaths.has(e.path)),
-    [visibleEntries, selectedPaths],
+  const visibleRows = useMemo(
+    () =>
+      buildFlattenedTreeRows({
+        rootPath: tab.path,
+        rootEntries: listing?.entries ?? [],
+        childrenByPath: tree.childrenByPath,
+        expandedPaths: tree.expandedPaths,
+        loadingPaths: tree.loadingPaths,
+        sortField,
+        sortOrder,
+        foldersFirst,
+        filterQuery,
+      }),
+    [
+      filterQuery,
+      foldersFirst,
+      listing,
+      sortField,
+      sortOrder,
+      tab.path,
+      tree.childrenByPath,
+      tree.expandedPaths,
+      tree.loadingPaths,
+    ],
   );
 
+  const selection = useExplorerSelection({ rootPath: tab.path, rows: visibleRows });
   const cutPathSet = useMemo(() => new Set(cutPaths.map((p) => p.toLowerCase())), [cutPaths]);
 
   const actions = useExplorerActions({
@@ -139,9 +166,10 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
     isLiveBackend,
     currentPath: tab.path,
     listing,
-    selectedEntries,
+    selectedEntries: selection.effectiveActionEntries,
     onReload: loadDirectory,
     onError: setErrorMsg,
+    onItemsRemoved: selection.removePathsFromChecks,
     setCutPaths,
     clearCutPaths,
   });
@@ -167,6 +195,7 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
 
   const navigateTo = useCallback(
     (nextPath: string) => {
+      setViewingEntry(null);
       setTabPath(paneId, nextPath, tab.id);
       syncTerminalIfLive(nextPath);
     },
@@ -174,6 +203,7 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
   );
 
   const handleBack = useCallback(() => {
+    setViewingEntry(null);
     navigateBack(paneId, tab.id);
     const updated = useLayoutStore
       .getState()
@@ -182,6 +212,7 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
   }, [navigateBack, paneId, syncTerminalIfLive, tab.id]);
 
   const handleForward = useCallback(() => {
+    setViewingEntry(null);
     navigateForward(paneId, tab.id);
     const updated = useLayoutStore
       .getState()
@@ -221,10 +252,13 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
           ? api.explorerMoveItems(sources, destDir, 'rename')
           : api.explorerCopyItems(sources, destDir, 'rename');
       void run
-        .then(() => loadDirectory(tab.path))
+        .then(() => {
+          if (op === 'move') selection.removePathsFromChecks(sources);
+          return loadDirectory(tab.path);
+        })
         .catch((err) => setErrorMsg(err instanceof Error ? err.message : String(err)));
     },
-    [api, isLiveBackend, loadDirectory, tab.path],
+    [api, isLiveBackend, loadDirectory, selection, tab.path],
   );
 
   const openEntry = useCallback(
@@ -238,61 +272,31 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
     [api, isLiveBackend, navigateTo],
   );
 
-  const selectRange = useCallback(
-    (from: number, to: number) => {
-      const start = Math.min(from, to);
-      const end = Math.max(from, to);
-      const next = new Set<string>();
-      for (let i = start; i <= end; i += 1) {
-        const item = visibleEntries[i];
-        if (item) next.add(item.path);
-      }
-      setSelectedPaths(next);
-    },
-    [visibleEntries],
-  );
+  const openInlineViewer = useCallback((entry: FileEntry) => {
+    if (entry.kind !== 'directory') {
+      setViewingEntry(entry);
+    }
+  }, []);
 
   const handleRowClick = useCallback(
     (index: number, entry: FileEntry, event: React.MouseEvent) => {
-      setFocusedIndex(index);
-      if (event.shiftKey && anchorIndex >= 0) {
-        selectRange(anchorIndex, index);
-      } else if (event.ctrlKey || event.metaKey) {
-        setSelectedPaths((prev) => {
-          const next = new Set(prev);
-          if (next.has(entry.path)) next.delete(entry.path);
-          else next.add(entry.path);
-          return next;
-        });
-        setAnchorIndex(index);
-      } else {
-        setSelectedPaths(new Set([entry.path]));
-        setAnchorIndex(index);
+      if (event.altKey && entry.kind !== 'directory') {
+        event.preventDefault();
+        openInlineViewer(entry);
+        return;
       }
+      selection.handleRowSelect(index, entry, {
+        shiftKey: event.shiftKey,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+      });
       containerRef.current?.focus();
     },
-    [anchorIndex, selectRange],
-  );
-
-  const moveSelection = useCallback(
-    (nextIdx: number, extendRange: boolean) => {
-      if (visibleEntries.length === 0) return;
-      const clamped = Math.max(0, Math.min(visibleEntries.length - 1, nextIdx));
-      const entry = visibleEntries[clamped];
-      if (!entry) return;
-      setFocusedIndex(clamped);
-      if (extendRange && anchorIndex >= 0) {
-        selectRange(anchorIndex, clamped);
-      } else {
-        setAnchorIndex(clamped);
-        setSelectedPaths(new Set([entry.path]));
-      }
-    },
-    [anchorIndex, selectRange, visibleEntries],
+    [openInlineViewer, selection],
   );
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (editingAddress || renamingPath || e.nativeEvent.isComposing) return;
+    if (viewingEntry || editingAddress || renamingPath || e.nativeEvent.isComposing) return;
     if (document.activeElement === filterInputRef.current) return;
 
     if (e.ctrlKey && !e.altKey && !e.shiftKey) {
@@ -303,7 +307,7 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
       }
       if (e.code === 'KeyA') {
         e.preventDefault();
-        setSelectedPaths(new Set(visibleEntries.map((item) => item.path)));
+        selection.setSelectedPaths(new Set(visibleRows.map((r) => r.entry.path)));
         return;
       }
       if (e.code === 'KeyC') {
@@ -323,34 +327,52 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
       }
     }
 
+    const focusedRow = visibleRows[selection.focusedIndex];
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      moveSelection(focusedIndex + 1, e.shiftKey);
+      selection.moveSelection(selection.focusedIndex + 1, e.shiftKey);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      moveSelection(focusedIndex <= 0 ? 0 : focusedIndex - 1, e.shiftKey);
+      selection.moveSelection(selection.focusedIndex <= 0 ? 0 : selection.focusedIndex - 1, e.shiftKey);
+    } else if (e.key === 'ArrowRight' && focusedRow) {
+      e.preventDefault();
+      if (focusedRow.entry.kind === 'directory') {
+        if (!focusedRow.isExpanded) {
+          tree.expandFolder(focusedRow.entry.path);
+        } else if (selection.focusedIndex + 1 < visibleRows.length) {
+          selection.moveSelection(selection.focusedIndex + 1, false);
+        }
+      }
+    } else if (e.key === 'ArrowLeft' && focusedRow) {
+      e.preventDefault();
+      if (focusedRow.entry.kind === 'directory' && focusedRow.isExpanded) {
+        tree.collapseFolder(focusedRow.entry.path);
+      } else if (focusedRow.depth > 0) {
+        const parentIdx = visibleRows.findIndex((r) => r.entry.path === focusedRow.parentPath);
+        if (parentIdx >= 0) selection.moveSelection(parentIdx, false);
+      }
     } else if (e.key === 'Home') {
       e.preventDefault();
-      moveSelection(0, e.shiftKey);
+      selection.moveSelection(0, e.shiftKey);
     } else if (e.key === 'End') {
       e.preventDefault();
-      moveSelection(visibleEntries.length - 1, e.shiftKey);
+      selection.moveSelection(visibleRows.length - 1, e.shiftKey);
     } else if (e.key === 'PageDown') {
       e.preventDefault();
-      moveSelection(focusedIndex + 15, e.shiftKey);
+      selection.moveSelection(selection.focusedIndex + 15, e.shiftKey);
     } else if (e.key === 'PageUp') {
       e.preventDefault();
-      moveSelection(focusedIndex - 15, e.shiftKey);
-    } else if (e.key === 'Enter' && selectedEntries.length === 1 && selectedEntries[0]) {
+      selection.moveSelection(selection.focusedIndex - 15, e.shiftKey);
+    } else if (e.key === 'Enter' && selection.selectedEntries.length === 1 && selection.selectedEntries[0]) {
       e.preventDefault();
-      openEntry(selectedEntries[0]);
+      openEntry(selection.selectedEntries[0]);
     } else if (e.key === 'Backspace' && listing?.parentPath) {
       e.preventDefault();
       navigateTo(listing.parentPath);
-    } else if (e.key === 'F2' && selectedEntries.length === 1 && selectedEntries[0]) {
+    } else if (e.key === 'F2' && selection.selectedEntries.length === 1 && selection.selectedEntries[0]) {
       e.preventDefault();
-      setRenamingPath(selectedEntries[0].path);
-    } else if (e.key === 'Delete' && selectedEntries.length > 0) {
+      setRenamingPath(selection.selectedEntries[0].path);
+    } else if (e.key === 'Delete' && selection.effectiveActionEntries.length > 0) {
       e.preventDefault();
       void actions.requestDelete(e.shiftKey);
     } else if (e.key === 'F5') {
@@ -420,104 +442,157 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
         t={t}
       />
 
-      {!isLiveBackend && (
-        <div className="qt-explorer-error-banner">{t('explorer.previewNotice')}</div>
-      )}
-      {errorMsg && (
-        <div className="qt-explorer-error-banner">
-          <span>{errorMsg}</span>
-          <button type="button" className="qt-explorer-nav-btn" onClick={() => setErrorMsg(null)}>
-            ✕
-          </button>
-        </div>
-      )}
+      {viewingEntry ? (
+        <InlineFileViewer
+          entry={viewingEntry}
+          api={api}
+          isLiveBackend={isLiveBackend}
+          onClose={() => {
+            setViewingEntry(null);
+            requestAnimationFrame(() => containerRef.current?.focus());
+          }}
+          onSaved={() => void loadDirectory(tab.path)}
+          onOpenExternal={(filePath) => {
+            if (isLiveBackend) {
+              void api.explorerOpenDefault(filePath).catch((e) => setErrorMsg(String(e)));
+            }
+          }}
+          t={t}
+        />
+      ) : (
+        <>
+          {!isLiveBackend && (
+            <div className="qt-explorer-error-banner">{t('explorer.previewNotice')}</div>
+          )}
+          {errorMsg && (
+            <div className="qt-explorer-error-banner">
+              <span>{errorMsg}</span>
+              <button
+                type="button"
+                className="qt-explorer-nav-btn"
+                onClick={() => setErrorMsg(null)}
+              >
+                ✕
+              </button>
+            </div>
+          )}
 
-      <FileTable
-        entries={visibleEntries}
-        selectedPaths={selectedPaths}
-        cutPathSet={cutPathSet}
-        sortField={sortField}
-        sortOrder={sortOrder}
-        enableFileColorCoding={enableFileColorCoding}
-        colorRules={colorRules}
-        renamingPath={renamingPath}
-        focusedIndex={focusedIndex}
-        isLiveBackend={isLiveBackend}
-        getIconUrl={(key) => api.getIconUrl(key, 16)}
-        onSortChange={(field) => {
-          if (sortField === field) {
-            setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
-          } else {
-            setSortField(field);
-            setSortOrder('asc');
-          }
-        }}
-        onRowClick={handleRowClick}
-        onRowDoubleClick={openEntry}
-        onRowContextMenu={(entry, event) => {
-          event.preventDefault();
-          if (entry && !selectedPaths.has(entry.path)) {
-            setSelectedPaths(new Set([entry.path]));
-          }
-          setContextMenu({ x: event.clientX, y: event.clientY, targetEntry: entry });
-        }}
-        onRowDragStart={(entry, event) => {
-          const dragPaths = selectedPaths.has(entry.path)
-            ? Array.from(selectedPaths)
-            : [entry.path];
-          event.dataTransfer.setData(INTERNAL_DRAG_MIME, JSON.stringify(dragPaths));
-          event.dataTransfer.effectAllowed = 'copyMove';
-          useUiStore.getState().setInternalDragPaths(dragPaths);
-        }}
-        onRowDragEnd={() => {
-          useUiStore.getState().setInternalDragPaths(null);
-          useUiStore.getState().setDropHoverPaneId(null);
-        }}
-        onFolderDrop={(folderPath, event) => {
-          handleDropToDir(folderPath, event);
-        }}
-        onCommitRename={(entry, newName) => {
-          setRenamingPath(null);
-          void actions.commitRename(entry, newName);
-        }}
-        onCancelRename={() => setRenamingPath(null)}
-        t={t}
-      />
+          <SelectionActionBar
+            checkedCount={selection.checkedEntries.length}
+            onCopy={() => void actions.copyOrCut('copy')}
+            onCut={() => void actions.copyOrCut('cut')}
+            onDeleteTrash={() => void actions.requestDelete(false)}
+            onDeletePermanent={() => void actions.requestDelete(true)}
+            onClear={selection.clearChecks}
+            t={t}
+          />
 
-      {filterOpen && (
-        <div className="qt-explorer-filterbar">
-          <input
-            ref={filterInputRef}
-            className="qt-explorer-filterbar__input"
-            value={filterQuery}
-            placeholder={t('explorer.filterPlaceholder')}
-            onChange={(e) => setFilterQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.preventDefault();
-                setFilterQuery('');
-                setFilterOpen(false);
-                containerRef.current?.focus();
+          <FileTable
+            rows={visibleRows}
+            selectedPaths={selection.selectedPaths}
+            checkedPaths={selection.checkedPaths}
+            allVisibleChecked={selection.allVisibleChecked}
+            someVisibleChecked={selection.someVisibleChecked}
+            cutPathSet={cutPathSet}
+            sortField={sortField}
+            sortOrder={sortOrder}
+            theme={theme}
+            enableFileColorCoding={enableFileColorCoding}
+            colorRules={colorRules}
+            renamingPath={renamingPath}
+            focusedIndex={selection.focusedIndex}
+            onSortChange={(field) => {
+              if (sortField === field) {
+                setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+              } else {
+                setSortField(field);
+                setSortOrder('asc');
               }
             }}
+            onToggleCheck={selection.toggleCheck}
+            onToggleCheckAll={selection.toggleCheckAllVisible}
+            onToggleExpand={tree.toggleExpand}
+            onOpenInlineViewer={openInlineViewer}
+            onRowClick={handleRowClick}
+            onRowDoubleClick={openEntry}
+            onRowContextMenu={(entry, event) => {
+              event.preventDefault();
+              if (entry && !selection.selectedPaths.has(entry.path)) {
+                selection.setSelectedPaths(new Set([entry.path]));
+              }
+              setContextMenu({ x: event.clientX, y: event.clientY, targetEntry: entry });
+            }}
+            onRowDragStart={(entry, event) => {
+              const dragPaths = selection.checkedPaths.has(entry.path)
+                ? selection.effectiveActionEntries.map((e) => e.path)
+                : selection.selectedPaths.has(entry.path)
+                  ? Array.from(selection.selectedPaths)
+                  : [entry.path];
+              event.dataTransfer.setData(INTERNAL_DRAG_MIME, JSON.stringify(dragPaths));
+              event.dataTransfer.effectAllowed = 'copyMove';
+              useUiStore.getState().setInternalDragPaths(dragPaths);
+            }}
+            onRowDragEnd={() => {
+              useUiStore.getState().setInternalDragPaths(null);
+              useUiStore.getState().setDropHoverPaneId(null);
+            }}
+            onFolderDrop={(folderPath, event) => {
+              handleDropToDir(folderPath, event);
+            }}
+            onCommitRename={(entry, newName) => {
+              setRenamingPath(null);
+              void actions.commitRename(entry, newName);
+            }}
+            onCancelRename={() => setRenamingPath(null)}
+            t={t}
           />
-        </div>
-      )}
 
-      <div className="qt-explorer-footer">
-        <span>{t('explorer.itemsCount', { count: visibleEntries.length })}</span>
-        {selectedEntries.length > 0 && (
-          <span>{t('explorer.selectedCount', { count: selectedEntries.length })}</span>
-        )}
-      </div>
+          {filterOpen && (
+            <div className="qt-explorer-filterbar">
+              <input
+                ref={filterInputRef}
+                className="qt-explorer-filterbar__input"
+                value={filterQuery}
+                placeholder={t('explorer.filterPlaceholder')}
+                onChange={(e) => setFilterQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setFilterQuery('');
+                    setFilterOpen(false);
+                    containerRef.current?.focus();
+                  }
+                }}
+              />
+            </div>
+          )}
+
+          <div className="qt-explorer-footer">
+            <span>{t('explorer.itemsCount', { count: visibleRows.length })}</span>
+            {selection.checkedEntries.length > 0 ? (
+              <span>{t('explorer.checkedCount', { count: selection.checkedEntries.length })}</span>
+            ) : (
+              selection.selectedEntries.length > 0 && (
+                <span>
+                  {t('explorer.selectedCount', { count: selection.selectedEntries.length })}
+                </span>
+              )
+            )}
+          </div>
+        </>
+      )}
 
       {contextMenu && (
         <ContextMenu
           menu={contextMenu}
-          selectedCount={selectedEntries.length}
+          actionTargetCount={selection.effectiveActionEntries.length}
+          canRename={Boolean(contextMenu.targetEntry)}
           onClose={() => setContextMenu(null)}
           onOpen={() => {
-            if (selectedEntries[0]) openEntry(selectedEntries[0]);
+            if (contextMenu.targetEntry) openEntry(contextMenu.targetEntry);
+          }}
+          onOpenInlineViewer={() => {
+            if (contextMenu.targetEntry) openInlineViewer(contextMenu.targetEntry);
           }}
           onOpenTerminalHere={() => {
             const dir =
@@ -535,7 +610,7 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
             void navigator.clipboard?.writeText(p).catch(() => {});
           }}
           onRename={() => {
-            if (selectedEntries[0]) setRenamingPath(selectedEntries[0].path);
+            if (contextMenu.targetEntry) setRenamingPath(contextMenu.targetEntry.path);
           }}
           onDelete={(permanent) => void actions.requestDelete(permanent)}
           onNewFolder={() => actions.setCreateKind('folder')}

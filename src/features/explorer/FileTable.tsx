@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import type { FileColorRule, FileEntry } from '@/contracts/generated';
+import type { FileColorRule, FileEntry, ThemeMode } from '@/contracts/generated';
 import {
+  adjustColorForTheme,
   formatFileSize,
   formatModifiedTime,
   getRenameSelectionRange,
@@ -9,24 +10,33 @@ import {
   validateWindowsFilename,
   type SortField,
   type SortOrder,
+  type TreeRow,
 } from '@/domain/explorer';
 import type { TranslationKey, Translator } from '@/shared/i18n';
+import { FileIcon } from './FileIcon';
 
 const ROW_HEIGHT_PX = 24;
+const INDENT_STEP_PX = 16;
 
 interface FileTableProps {
-  entries: readonly FileEntry[];
+  rows: readonly TreeRow[];
   selectedPaths: ReadonlySet<string>;
+  checkedPaths: ReadonlySet<string>;
+  allVisibleChecked: boolean;
+  someVisibleChecked: boolean;
   cutPathSet: ReadonlySet<string>;
   sortField: SortField;
   sortOrder: SortOrder;
+  theme: ThemeMode;
   enableFileColorCoding: boolean;
   colorRules: readonly FileColorRule[];
   renamingPath: string | null;
   focusedIndex: number;
-  isLiveBackend: boolean;
-  getIconUrl: (iconKey: string) => string;
   onSortChange: (field: SortField) => void;
+  onToggleCheck: (path: string) => void;
+  onToggleCheckAll: () => void;
+  onToggleExpand: (folderPath: string) => void;
+  onOpenInlineViewer: (entry: FileEntry) => void;
   onRowClick: (index: number, entry: FileEntry, event: React.MouseEvent) => void;
   onRowDoubleClick: (entry: FileEntry) => void;
   onRowContextMenu: (entry: FileEntry | null, event: React.MouseEvent) => void;
@@ -39,18 +49,24 @@ interface FileTableProps {
 }
 
 export function FileTable({
-  entries,
+  rows,
   selectedPaths,
+  checkedPaths,
+  allVisibleChecked,
+  someVisibleChecked,
   cutPathSet,
   sortField,
   sortOrder,
+  theme,
   enableFileColorCoding,
   colorRules,
   renamingPath,
   focusedIndex,
-  isLiveBackend,
-  getIconUrl,
   onSortChange,
+  onToggleCheck,
+  onToggleCheckAll,
+  onToggleExpand,
+  onOpenInlineViewer,
   onRowClick,
   onRowDoubleClick,
   onRowContextMenu,
@@ -63,34 +79,41 @@ export function FileTable({
 }: FileTableProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const renameInputRef = useRef<HTMLInputElement | null>(null);
+  const headerCheckRef = useRef<HTMLInputElement | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
 
+  useEffect(() => {
+    if (headerCheckRef.current) {
+      headerCheckRef.current.indeterminate = someVisibleChecked;
+    }
+  }, [someVisibleChecked]);
+
   const virtualizer = useVirtualizer({
-    count: entries.length,
+    count: rows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_HEIGHT_PX,
     overscan: 10,
   });
 
   useEffect(() => {
-    if (focusedIndex >= 0 && focusedIndex < entries.length) {
+    if (focusedIndex >= 0 && focusedIndex < rows.length) {
       virtualizer.scrollToIndex(focusedIndex, { align: 'auto' });
     }
-  }, [focusedIndex, entries.length, virtualizer]);
+  }, [focusedIndex, rows.length, virtualizer]);
 
   useEffect(() => {
     if (!renamingPath) return;
-    const entry = entries.find((e) => e.path === renamingPath);
-    if (!entry) return;
-    setRenameDraft(entry.name);
+    const row = rows.find((r) => r.entry.path === renamingPath);
+    if (!row) return;
+    setRenameDraft(row.entry.name);
     requestAnimationFrame(() => {
       const input = renameInputRef.current;
       if (!input) return;
       input.focus();
-      const range = getRenameSelectionRange(entry.name, entry.kind);
+      const range = getRenameSelectionRange(row.entry.name, row.entry.kind);
       input.setSelectionRange(range.start, range.end);
     });
-  }, [renamingPath, entries]);
+  }, [renamingPath, rows]);
 
   const sortIndicator = (field: SortField) => {
     if (sortField !== field) return '';
@@ -100,6 +123,17 @@ export function FileTable({
   return (
     <>
       <div className="qt-explorer-table-header">
+        <div className="qt-explorer-check-cell">
+          <input
+            ref={headerCheckRef}
+            type="checkbox"
+            className="qt-explorer-checkbox"
+            checked={allVisibleChecked}
+            onChange={onToggleCheckAll}
+            title={t('explorer.checkAll')}
+            aria-label={t('explorer.checkAll')}
+          />
+        </div>
         <button
           type="button"
           className="qt-explorer-col-btn"
@@ -143,7 +177,7 @@ export function FileTable({
           }
         }}
       >
-        {entries.length === 0 ? (
+        {rows.length === 0 ? (
           <div className="qt-explorer-empty">{t('explorer.emptyDir')}</div>
         ) : (
           <div
@@ -154,19 +188,26 @@ export function FileTable({
             }}
           >
             {virtualizer.getVirtualItems().map((vRow) => {
-              const entry = entries[vRow.index];
-              if (!entry) return null;
+              const row = rows[vRow.index];
+              if (!row) return null;
+              const { entry, depth, isExpanded, isLoading } = row;
               const isSelected = selectedPaths.has(entry.path);
+              const isChecked = checkedPaths.has(entry.path);
               const isCut = cutPathSet.has(entry.path.toLowerCase());
               const isRenaming = renamingPath === entry.path;
+              const isDir = entry.kind === 'directory';
               const colorMatch = enableFileColorCoding
                 ? matchFileColor(entry, colorRules)
                 : null;
+              const resolvedColor = colorMatch
+                ? adjustColorForTheme(colorMatch.color, theme)
+                : undefined;
               const renameErr = isRenaming ? validateWindowsFilename(renameDraft) : null;
 
               const rowClasses = [
                 'qt-explorer-row',
                 isSelected ? 'qt-explorer-row--selected' : '',
+                isChecked ? 'qt-explorer-row--checked' : '',
                 isCut ? 'qt-explorer-row--cut' : '',
                 entry.isHidden ? 'qt-explorer-row--hidden' : '',
               ]
@@ -178,18 +219,18 @@ export function FileTable({
                   key={entry.path}
                   className={rowClasses}
                   style={{ transform: `translateY(${vRow.start}px)` }}
-                  data-folder-path={entry.kind === 'directory' ? entry.path : undefined}
+                  data-folder-path={isDir ? entry.path : undefined}
                   draggable={!isRenaming}
                   onDragStart={(e) => onRowDragStart?.(entry, e)}
                   onDragEnd={() => onRowDragEnd?.()}
                   onDragOver={(e) => {
-                    if (entry.kind === 'directory') {
+                    if (isDir) {
                       e.preventDefault();
                       e.stopPropagation();
                     }
                   }}
                   onDrop={(e) => {
-                    if (entry.kind === 'directory' && onFolderDrop) {
+                    if (isDir && onFolderDrop) {
                       e.preventDefault();
                       e.stopPropagation();
                       onFolderDrop(entry.path, e);
@@ -199,20 +240,60 @@ export function FileTable({
                   onDoubleClick={() => onRowDoubleClick(entry)}
                   onContextMenu={(e) => onRowContextMenu(entry, e)}
                 >
+                  <div
+                    className="qt-explorer-check-cell"
+                    onClick={(e) => e.stopPropagation()}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                  >
+                    <input
+                      type="checkbox"
+                      className="qt-explorer-checkbox"
+                      checked={isChecked}
+                      onChange={() => onToggleCheck(entry.path)}
+                      aria-label={entry.name}
+                    />
+                  </div>
+
                   <div className="qt-explorer-cell-name">
-                    {isLiveBackend ? (
-                      <img
-                        className="qt-explorer-icon"
-                        src={getIconUrl(entry.iconKey)}
-                        alt=""
-                        loading="lazy"
-                        draggable={false}
-                      />
-                    ) : (
-                      <span className="qt-explorer-icon-fallback">
-                        {entry.kind === 'directory' ? '📁' : '📄'}
+                    {depth > 0 && (
+                      <span
+                        className="qt-explorer-indent"
+                        style={{ width: `${depth * INDENT_STEP_PX}px` }}
+                        aria-hidden="true"
+                      >
+                        {Array.from({ length: depth }, (_, i) => (
+                          <span
+                            key={i}
+                            className="qt-explorer-guide"
+                            style={{ left: `${i * INDENT_STEP_PX + 7}px` }}
+                          />
+                        ))}
                       </span>
                     )}
+
+                    {isDir ? (
+                      <button
+                        type="button"
+                        className={`qt-explorer-chevron ${
+                          isExpanded ? 'qt-explorer-chevron--open' : ''
+                        }`}
+                        title={isExpanded ? t('explorer.collapseFolder') : t('explorer.expandFolder')}
+                        aria-label={
+                          isExpanded ? t('explorer.collapseFolder') : t('explorer.expandFolder')
+                        }
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleExpand(entry.path);
+                        }}
+                        onDoubleClick={(e) => e.stopPropagation()}
+                      >
+                        {isLoading ? '⋯' : isExpanded ? '▾' : '▸'}
+                      </button>
+                    ) : (
+                      <span className="qt-explorer-chevron-spacer" aria-hidden="true" />
+                    )}
+
+                    <FileIcon entry={entry} isExpanded={isExpanded} />
 
                     {isRenaming ? (
                       <div className="qt-explorer-rename-wrap">
@@ -250,25 +331,45 @@ export function FileTable({
                         )}
                       </div>
                     ) : (
-                      <span
-                        className="qt-explorer-name-text"
-                        style={
-                          colorMatch
-                            ? {
-                                color: colorMatch.color,
-                                fontWeight: colorMatch.bold ? 600 : 400,
-                              }
-                            : undefined
-                        }
-                        title={entry.name}
-                      >
-                        {entry.name}
-                      </span>
+                      <>
+                        <span
+                          className="qt-explorer-name-text"
+                          style={
+                            resolvedColor
+                              ? {
+                                  color: resolvedColor,
+                                  fontWeight: colorMatch?.bold ? 600 : 400,
+                                }
+                              : undefined
+                          }
+                          title={entry.name}
+                        >
+                          {entry.name}
+                        </span>
+                        {!isDir && (
+                          <button
+                            type="button"
+                            className="qt-explorer-preview-btn"
+                            title={t('explorer.openInlineViewerHint')}
+                            aria-label={t('explorer.openInlineViewerHint')}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenInlineViewer(entry);
+                            }}
+                            onDoubleClick={(e) => e.stopPropagation()}
+                          >
+                            👁
+                          </button>
+                        )}
+                      </>
                     )}
                   </div>
 
-                  <div className="qt-explorer-cell-muted">
-                    {entry.kind === 'directory' ? 'DIR' : entry.extension.toUpperCase()}
+                  <div
+                    className="qt-explorer-cell-muted"
+                    style={resolvedColor ? { color: resolvedColor, opacity: 0.85 } : undefined}
+                  >
+                    {isDir ? 'DIR' : entry.extension.toUpperCase()}
                   </div>
                   <div className="qt-explorer-cell-muted qt-explorer-cell-right">
                     {formatFileSize(entry.sizeBytes, entry.kind)}

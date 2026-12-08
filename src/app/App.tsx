@@ -7,7 +7,6 @@ import type { BackendApi } from '@/contracts/backendApi';
 import type { AppHealthDto } from '@/contracts/generated';
 import { dispatchCommand } from '@/domain/commands';
 import { isValidExplorerDropTarget, resolveExplorerDropOperation } from '@/domain/explorer';
-import { LAYOUT_TEMPLATE_IDS, type LayoutTemplateId } from '@/domain/layout';
 import {
   buildPresetFromWorkspace,
   dtoToLayout,
@@ -18,10 +17,10 @@ import { applyKeybindingOverrides, DEFAULT_KEYBINDINGS } from '@/domain/shortcut
 import { formatBuildMode } from '@/domain/system/health';
 import { resolveBroadcastTargets } from '@/domain/terminal';
 import { ExplorerPane } from '@/features/explorer';
-import { SplitTreeRenderer } from '@/features/layout';
+import { LayoutPickerDropdown, SplitTreeRenderer } from '@/features/layout';
 import { ShellMenuPopover, TerminalPane, terminalPool } from '@/features/terminal';
 import { BackendProvider } from '@/shared/backend/BackendContext';
-import { createTranslator, type TranslationKey } from '@/shared/i18n';
+import { createTranslator } from '@/shared/i18n';
 import { useExplorerStore } from '@/stores/explorerStore';
 import { getActiveTab, useLayoutStore } from '@/stores/layoutStore';
 import { usePresetStore } from '@/stores/presetStore';
@@ -33,14 +32,6 @@ import './App.css';
 interface AppProps {
   backend?: BackendApi;
 }
-
-const TEMPLATE_LABEL_KEYS: Record<LayoutTemplateId, TranslationKey> = {
-  quad_2x2: 'layout.quad_2x2',
-  dual_horizontal: 'layout.dual_horizontal',
-  dual_vertical: 'layout.dual_vertical',
-  triple_top2_bottom1: 'layout.triple_top2_bottom1',
-  triple_left1_right2: 'layout.triple_left1_right2',
-};
 
 export function App({ backend = tauriBackend }: AppProps) {
   const locale = useSettingsStore((state) => state.locale);
@@ -105,7 +96,7 @@ export function App({ backend = tauriBackend }: AppProps) {
     document.documentElement.lang = locale;
     document.documentElement.style.setProperty('--font-ui', settings.font.uiFamily);
     document.documentElement.style.setProperty('--font-mono', settings.font.terminalFamily);
-    document.documentElement.style.setProperty('--font-size-ui', `${settings.font.uiSizePx}px`);
+    document.documentElement.style.setProperty('--font-ui-size', `${settings.font.uiSizePx}px`);
   }, [theme, density, locale, settings.font]);
 
   useEffect(() => {
@@ -345,20 +336,7 @@ export function App({ backend = tauriBackend }: AppProps) {
         <div className="app-toolbar__left">
           <span className="app-toolbar__brand">{t('app.title')}</span>
 
-          <div className="app-toolbar__group" role="group" aria-label="Layout templates">
-            {LAYOUT_TEMPLATE_IDS.map((templateId) => (
-              <button
-                key={templateId}
-                type="button"
-                className={`app-toolbar__button ${
-                  activeTemplate === templateId ? 'app-toolbar__button--active' : ''
-                }`}
-                onClick={() => dispatchCommand('layout.applyTemplate', { template: templateId })}
-              >
-                {t(TEMPLATE_LABEL_KEYS[templateId])}
-              </button>
-            ))}
-          </div>
+          <LayoutPickerDropdown activeTemplate={activeTemplate} t={t} />
         </div>
 
         <div className="app-toolbar__actions">

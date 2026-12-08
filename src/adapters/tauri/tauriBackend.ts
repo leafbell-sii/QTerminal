@@ -17,6 +17,7 @@ import type {
   ExternalAppApplyReport,
   ExternalAppStatusChangedEvent,
   FileColorConfig,
+  FileContentDto,
   FsDirChangedEvent,
   KeybindingOverridesFile,
   Preset,
@@ -30,6 +31,7 @@ import type {
   TerminalSpawnResponse,
   TerminalSyncCdResponse,
   TrackedProcessDto,
+  WriteFileResult,
 } from '@/contracts/generated';
 import { buildIconUrl } from './iconUrl';
 
@@ -116,6 +118,17 @@ export class TauriBackend implements BackendApi {
 
   async explorerClipboardGet(): Promise<ClipboardFiles | null> {
     return invoke<ClipboardFiles | null>('explorer_clipboard_get');
+  }
+
+  async explorerReadFilePreview(path: string, maxBytes?: number): Promise<FileContentDto> {
+    return invoke<FileContentDto>('explorer_read_file_preview', {
+      path,
+      maxBytes: maxBytes ?? null,
+    });
+  }
+
+  async explorerWriteTextFile(path: string, content: string): Promise<WriteFileResult> {
+    return invoke<WriteFileResult>('explorer_write_text_file', { path, content });
   }
 
   async shellListProfiles(): Promise<ShellProfile[]> {

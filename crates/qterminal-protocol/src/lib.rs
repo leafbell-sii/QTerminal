@@ -10,7 +10,8 @@ pub use error::{AppError, AppErrorCode, AppResult};
 pub use explorer::{
     BatchOpFailure, BatchOpResult, ClipboardFileEffect, ClipboardFiles, ConflictPolicy,
     CreateItemResult, DirListing, DriveInfo, DriveType, EntryKind, FileColorConfig, FileColorRule,
-    FileEntry, FsDirChangedEvent, RenameItemResult,
+    FileContentDto, FileEntry, FilePreviewKind, FsDirChangedEvent, RenameItemResult,
+    WriteFileResult,
 };
 pub use helper_wire::{
     read_frame, write_frame, HelperRequest, HelperResponse, HelperSpawnSpec,
@@ -48,14 +49,15 @@ mod contract_export {
         CursorStyle, CwdChangeSource, DirListing, DriveInfo, DriveType, DuplicatePolicy,
         ElevatedHelperDisconnectedEvent, EntryKind, ExplorerSettings, ExternalAppActionOutcome,
         ExternalAppActionStatus, ExternalAppApplyReport, ExternalAppConfig,
-        ExternalAppStatusChangedEvent, FavoriteEntry, FileColorConfig, FileColorRule, FileEntry,
-        FontSettings, FsDirChangedEvent, KeybindingOverridesFile, LayoutNodeDto, LocaleCode,
+        ExternalAppStatusChangedEvent, FavoriteEntry, FileColorConfig, FileColorRule,
+        FileContentDto, FileEntry, FilePreviewKind, FontSettings, FsDirChangedEvent,
+        KeybindingOverridesFile, LayoutNodeDto, LocaleCode,
         OnPresetSwitchPolicy, PaneViewModeDto, Preset, PresetPaneDto, PresetSummary, PresetTabDto,
         PromptState, PtyStreamEvent, RenameItemResult, SessionState, ShellKind, ShellProfile,
         SortField, SortOrder, SplitDirectionDto, StartupSettings, SyncCdReason,
         TerminalFormatDropPathsResponse, TerminalSettings, TerminalSpawnRequest,
         TerminalSpawnResponse, TerminalSyncCdResponse, ThemeMode, TrackedProcessDto, UiDensity,
-        WindowBounds,
+        WindowBounds, WriteFileResult,
     };
 
     fn export_dir() -> PathBuf {
@@ -87,6 +89,9 @@ mod contract_export {
         FsDirChangedEvent::export_all_to(&out_dir).expect("export FsDirChangedEvent");
         FileColorRule::export_all_to(&out_dir).expect("export FileColorRule");
         FileColorConfig::export_all_to(&out_dir).expect("export FileColorConfig");
+        FilePreviewKind::export_all_to(&out_dir).expect("export FilePreviewKind");
+        FileContentDto::export_all_to(&out_dir).expect("export FileContentDto");
+        WriteFileResult::export_all_to(&out_dir).expect("export WriteFileResult");
         ShellKind::export_all_to(&out_dir).expect("export ShellKind");
         ShellProfile::export_all_to(&out_dir).expect("export ShellProfile");
         TerminalSpawnRequest::export_all_to(&out_dir).expect("export TerminalSpawnRequest");
@@ -165,7 +170,9 @@ export type { ExternalAppStatusChangedEvent } from './ExternalAppStatusChangedEv
 export type { FavoriteEntry } from './FavoriteEntry';
 export type { FileColorConfig } from './FileColorConfig';
 export type { FileColorRule } from './FileColorRule';
+export type { FileContentDto } from './FileContentDto';
 export type { FileEntry } from './FileEntry';
+export type { FilePreviewKind } from './FilePreviewKind';
 export type { FontSettings } from './FontSettings';
 export type { FsDirChangedEvent } from './FsDirChangedEvent';
 export type { KeybindingOverridesFile } from './KeybindingOverridesFile';
@@ -197,6 +204,7 @@ export type { ThemeMode } from './ThemeMode';
 export type { TrackedProcessDto } from './TrackedProcessDto';
 export type { UiDensity } from './UiDensity';
 export type { WindowBounds } from './WindowBounds';
+export type { WriteFileResult } from './WriteFileResult';
 ";
         fs::write(out_dir.join("index.ts"), index_content)
             .expect("failed to write generated contracts index.ts");

@@ -21,6 +21,7 @@ interface UseExplorerActionsParams {
   selectedEntries: readonly FileEntry[];
   onReload: (path: string) => Promise<void>;
   onError: (message: string) => void;
+  onItemsRemoved?: (paths: string[]) => void;
   setCutPaths: (paths: string[]) => void;
   clearCutPaths: () => void;
 }
@@ -33,6 +34,7 @@ export function useExplorerActions({
   selectedEntries,
   onReload,
   onError,
+  onItemsRemoved,
   setCutPaths,
   clearCutPaths,
 }: UseExplorerActionsParams) {
@@ -64,6 +66,7 @@ export function useExplorerActions({
         if (effect === 'cut') {
           await api.explorerMoveItems(sources, currentPath, policy);
           clearCutPaths();
+          onItemsRemoved?.(sources);
         } else {
           await api.explorerCopyItems(sources, currentPath, policy);
         }
@@ -72,7 +75,7 @@ export function useExplorerActions({
         onError(String(e));
       }
     },
-    [api, clearCutPaths, currentPath, onError, onReload],
+    [api, clearCutPaths, currentPath, onError, onItemsRemoved, onReload],
   );
 
   const requestPaste = useCallback(async () => {
@@ -108,13 +111,14 @@ export function useExplorerActions({
         return;
       }
       try {
-        await api.explorerDeleteItems(targets, false);
+        const res = await api.explorerDeleteItems(targets, false);
+        onItemsRemoved?.(res.succeeded);
         await onReload(currentPath);
       } catch (e) {
         onError(String(e));
       }
     },
-    [api, currentPath, isLiveBackend, onError, onReload, selectedEntries],
+    [api, currentPath, isLiveBackend, onError, onItemsRemoved, onReload, selectedEntries],
   );
 
   const confirmPermanentDelete = useCallback(async () => {
@@ -122,12 +126,13 @@ export function useExplorerActions({
     const targets = pendingPermDelete;
     setPendingPermDelete(null);
     try {
-      await api.explorerDeleteItems(targets, true);
+      const res = await api.explorerDeleteItems(targets, true);
+      onItemsRemoved?.(res.succeeded);
       await onReload(currentPath);
     } catch (e) {
       onError(String(e));
     }
-  }, [api, currentPath, onError, onReload, pendingPermDelete]);
+  }, [api, currentPath, onError, onItemsRemoved, onReload, pendingPermDelete]);
 
   const submitCreateItem = useCallback(
     async (name: string) => {

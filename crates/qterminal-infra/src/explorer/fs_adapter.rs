@@ -5,10 +5,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Instant, UNIX_EPOCH};
 
+use base64::Engine as _;
 use qterminal_core::{generate_conflict_free_name, FileSystemPort};
 use qterminal_protocol::{
     AppError, AppErrorCode, AppResult, BatchOpFailure, BatchOpResult, ConflictPolicy,
-    CreateItemResult, DirListing, DriveInfo, DriveType, EntryKind, FileEntry, RenameItemResult,
+    CreateItemResult, DirListing, DriveInfo, DriveType, EntryKind, FileContentDto, FileEntry,
+    FilePreviewKind, RenameItemResult, WriteFileResult,
 };
 use windows::core::PCWSTR;
 use windows::Win32::Storage::FileSystem::{
@@ -32,6 +34,19 @@ const DRIVE_CDROM: u32 = 5;
 const DRIVE_RAMDISK: u32 = 6;
 
 const INDIVIDUAL_ICON_EXTENSIONS: &[&str] = &["exe", "lnk", "ico"];
+const IMAGE_PREVIEW_MAX_BYTES: u64 = 10 * 1024 * 1024;
+
+fn raster_image_mime(ext: &str) -> Option<&'static str> {
+    match ext {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "gif" => Some("image/gif"),
+        "webp" => Some("image/webp"),
+        "bmp" => Some("image/bmp"),
+        "ico" => Some("image/x-icon"),
+        _ => None,
+    }
+}
 
 #[derive(Debug, Default)]
 pub struct FsAdapter;
@@ -442,6 +457,141 @@ impl FileSystemPort for FsAdapter {
         Ok(result)
     }
 
+    fn read_file_preview(&self, path: &str, max_bytes: u64) -> AppResult<FileContentDto> {
+        let resolved = Self::resolve_path(path);
+        let path_str = resolved.to_string_lossy().to_string();
+        let meta = fs::metadata(&resolved).map_err(|e| map_io_error(&e, &path_str))?;
+        if meta.is_dir() {
+            return Err(
+                AppError::new(AppErrorCode::InvalidPath, "error.invalidPath")
+                    .with_param("path", path_str),
+            );
+        }
+
+        let size_bytes = meta.len();
+        let is_read_only = (meta.file_attributes() & FILE_ATTRIBUTE_READONLY) != 0;
+        let name = resolved
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        let ext = Self::extract_extension(name, EntryKind::File);
+
+        if let Some(mime) = raster_image_mime(&ext) {
+            if size_bytes > IMAGE_PREVIEW_MAX_BYTES {
+                return Ok(FileContentDto {
+                    path: path_str,
+                    kind: FilePreviewKind::TooLarge,
+                    content: None,
+                    mime_type: Some(mime.to_string()),
+                    size_bytes,
+                    is_read_only,
+                    line_ending: "LF".to_string(),
+                });
+            }
+            let bytes = fs::read(&resolved).map_err(|e| map_io_error(&e, &path_str))?;
+            let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+            return Ok(FileContentDto {
+                path: path_str,
+                kind: FilePreviewKind::Image,
+                content: Some(format!("data:{mime};base64,{encoded}")),
+                mime_type: Some(mime.to_string()),
+                size_bytes,
+                is_read_only,
+                line_ending: "LF".to_string(),
+            });
+        }
+
+        if size_bytes > max_bytes {
+            return Ok(FileContentDto {
+                path: path_str,
+                kind: FilePreviewKind::TooLarge,
+                content: None,
+                mime_type: None,
+                size_bytes,
+                is_read_only,
+                line_ending: "LF".to_string(),
+            });
+        }
+
+        let bytes = fs::read(&resolved).map_err(|e| map_io_error(&e, &path_str))?;
+        let probe_len = bytes.len().min(8192);
+        if bytes[..probe_len].contains(&0u8) {
+            return Ok(FileContentDto {
+                path: path_str,
+                kind: FilePreviewKind::Binary,
+                content: None,
+                mime_type: None,
+                size_bytes,
+                is_read_only,
+                line_ending: "LF".to_string(),
+            });
+        }
+
+        let Ok(raw_text) = String::from_utf8(bytes) else {
+            return Ok(FileContentDto {
+                path: path_str,
+                kind: FilePreviewKind::Binary,
+                content: None,
+                mime_type: None,
+                size_bytes,
+                is_read_only,
+                line_ending: "LF".to_string(),
+            });
+        };
+
+        let text = raw_text.strip_prefix('\u{feff}').unwrap_or(&raw_text);
+        let line_ending = if text.contains("\r\n") { "CRLF" } else { "LF" };
+        let normalized = if line_ending == "CRLF" {
+            text.replace("\r\n", "\n")
+        } else {
+            text.to_string()
+        };
+
+        Ok(FileContentDto {
+            path: path_str,
+            kind: FilePreviewKind::Text,
+            content: Some(normalized),
+            mime_type: Some("text/plain".to_string()),
+            size_bytes,
+            is_read_only,
+            line_ending: line_ending.to_string(),
+        })
+    }
+
+    fn write_text_file(&self, path: &str, content: &str) -> AppResult<WriteFileResult> {
+        let resolved = Self::resolve_path(path);
+        let path_str = resolved.to_string_lossy().to_string();
+        if let Ok(meta) = fs::metadata(&resolved) {
+            if meta.is_dir() {
+                return Err(
+                    AppError::new(AppErrorCode::InvalidPath, "error.invalidPath")
+                        .with_param("path", path_str),
+                );
+            }
+            if (meta.file_attributes() & FILE_ATTRIBUTE_READONLY) != 0 {
+                return Err(
+                    AppError::new(AppErrorCode::PermissionDenied, "error.permissionDenied")
+                        .with_param("path", path_str),
+                );
+            }
+        }
+
+        fs::write(&resolved, content.as_bytes()).map_err(|e| map_io_error(&e, &path_str))?;
+        let meta = fs::metadata(&resolved).map_err(|e| map_io_error(&e, &path_str))?;
+        let modified_ms = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+
+        Ok(WriteFileResult {
+            path: path_str,
+            bytes_written: content.len() as u64,
+            modified_ms,
+        })
+    }
+
     fn open_default(&self, path: &str) -> AppResult<()> {
         let resolved = Self::resolve_path(path);
         let wide_verb = encode_wide("open");
@@ -481,5 +631,63 @@ impl FileSystemPort for FsAdapter {
 
     fn path_exists(&self, path: &str) -> bool {
         Self::resolve_path(path).exists()
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_and_write_text_file_roundtrip() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("note.txt");
+        let file_str = file.to_string_lossy().to_string();
+        fs::write(&file, "line1\r\n한글 line2\r\n").unwrap();
+
+        let adapter = FsAdapter::new();
+        let preview = adapter.read_file_preview(&file_str, 1024 * 1024).unwrap();
+        assert_eq!(preview.kind, FilePreviewKind::Text);
+        assert_eq!(preview.line_ending, "CRLF");
+        assert_eq!(preview.content.as_deref(), Some("line1\n한글 line2\n"));
+
+        let saved = adapter
+            .write_text_file(&file_str, "updated\r\ncontent")
+            .unwrap();
+        assert_eq!(saved.bytes_written, "updated\r\ncontent".len() as u64);
+        assert_eq!(fs::read_to_string(&file).unwrap(), "updated\r\ncontent");
+    }
+
+    #[test]
+    fn preview_detects_binary_too_large_and_image() {
+        let dir = tempfile::tempdir().unwrap();
+        let adapter = FsAdapter::new();
+
+        let bin = dir.path().join("app.bin");
+        fs::write(&bin, [0x7f, b'E', b'L', b'F', 0x00, 0x01]).unwrap();
+        let bin_res = adapter
+            .read_file_preview(&bin.to_string_lossy(), 1024)
+            .unwrap();
+        assert_eq!(bin_res.kind, FilePreviewKind::Binary);
+
+        let big = dir.path().join("big.txt");
+        fs::write(&big, "a".repeat(256)).unwrap();
+        let big_res = adapter
+            .read_file_preview(&big.to_string_lossy(), 64)
+            .unwrap();
+        assert_eq!(big_res.kind, FilePreviewKind::TooLarge);
+
+        let png = dir.path().join("img.png");
+        fs::write(&png, [137u8, 80, 78, 71, 13, 10, 26, 10]).unwrap();
+        let png_res = adapter
+            .read_file_preview(&png.to_string_lossy(), 1024)
+            .unwrap();
+        assert_eq!(png_res.kind, FilePreviewKind::Image);
+        assert!(png_res
+            .content
+            .as_deref()
+            .unwrap()
+            .starts_with("data:image/png;base64,"));
     }
 }

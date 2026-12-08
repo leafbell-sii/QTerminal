@@ -52,7 +52,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
 };
 
 export const DEFAULT_FILE_COLOR_CONFIG: FileColorConfig = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   rules: [...DEFAULT_FILE_COLOR_RULES],
 };
 

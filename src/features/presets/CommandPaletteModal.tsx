@@ -25,11 +25,15 @@ interface PaletteItem {
 }
 
 const TEMPLATE_KEYS: Record<LayoutTemplateId, TranslationKey> = {
-  quad_2x2: 'layout.quad_2x2',
+  single: 'layout.single',
   dual_horizontal: 'layout.dual_horizontal',
   dual_vertical: 'layout.dual_vertical',
-  triple_top2_bottom1: 'layout.triple_top2_bottom1',
+  triple_left2_right1: 'layout.triple_left2_right1',
   triple_left1_right2: 'layout.triple_left1_right2',
+  triple_top2_bottom1: 'layout.triple_top2_bottom1',
+  triple_top1_bottom2: 'layout.triple_top1_bottom2',
+  triple_columns: 'layout.triple_columns',
+  quad_2x2: 'layout.quad_2x2',
 };
 
 export function CommandPaletteModal({

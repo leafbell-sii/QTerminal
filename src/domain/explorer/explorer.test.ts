@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { FileEntry } from '@/contracts/generated';
 import {
+  adjustColorForTheme,
+  buildFlattenedTreeRows,
+  deduplicateAncestorPaths,
   extractDriveLetter,
   filterEntries,
   formatFileSize,
@@ -75,12 +78,76 @@ describe('explorer domain', () => {
     ]);
   });
 
-  it('matches file color rules and formats sizes', () => {
+  it('matches refined per-type file color rules and adapts colors for light theme', () => {
     expect(matchFileColor(makeEntry({ kind: 'directory', extension: '' }))?.ruleId).toBe('dir');
-    expect(matchFileColor(makeEntry({ extension: 'TSX' }))?.ruleId).toBe('code');
+    expect(matchFileColor(makeEntry({ extension: 'TSX' }))?.ruleId).toBe('ts_js');
+    expect(matchFileColor(makeEntry({ extension: 'c' }))?.ruleId).toBe('c_cpp');
+    expect(matchFileColor(makeEntry({ extension: 'rs' }))?.ruleId).toBe('rust');
+    expect(matchFileColor(makeEntry({ extension: 'txt' }))?.ruleId).toBe('text');
+    expect(matchFileColor(makeEntry({ extension: 'md' }))?.ruleId).toBe('markdown');
     expect(matchFileColor(makeEntry({ extension: 'unknown' }))).toBeNull();
+    expect(adjustColorForTheme('#FACC15', 'dark')).toBe('#FACC15');
+    expect(adjustColorForTheme('#FACC15', 'light')).not.toBe('#FACC15');
     expect(formatFileSize(0, 'directory')).toBe('');
     expect(formatFileSize(2048, 'file')).toBe('2.0 KB');
+  });
+
+  it('flattens expanded VS Code folder tree with filter ancestor retention and deduplicates ancestors', () => {
+    const srcDir = makeEntry({ name: 'src', path: 'C:\\proj\\src', kind: 'directory', extension: '' });
+    const readme = makeEntry({ name: 'README.md', path: 'C:\\proj\\README.md', extension: 'md' });
+    const mainC = makeEntry({ name: 'main.c', path: 'C:\\proj\\src\\main.c', extension: 'c' });
+    const subDir = makeEntry({ name: 'sub', path: 'C:\\proj\\src\\sub', kind: 'directory', extension: '' });
+    const leafTxt = makeEntry({ name: 'notes.txt', path: 'C:\\proj\\src\\sub\\notes.txt', extension: 'txt' });
+
+    const childrenByPath = new Map<string, FileEntry[]>([
+      ['C:\\proj\\src', [mainC, subDir]],
+      ['C:\\proj\\src\\sub', [leafTxt]],
+    ]);
+
+    const rows = buildFlattenedTreeRows({
+      rootPath: 'C:\\proj',
+      rootEntries: [readme, srcDir],
+      childrenByPath,
+      expandedPaths: new Set(['C:\\proj\\src', 'C:\\proj\\src\\sub']),
+      loadingPaths: new Set(),
+      sortField: 'name',
+      sortOrder: 'asc',
+      foldersFirst: true,
+      filterQuery: '',
+    });
+    expect(rows.map((r) => `${r.depth}:${r.entry.name}`)).toEqual([
+      '0:src',
+      '1:sub',
+      '2:notes.txt',
+      '1:main.c',
+      '0:README.md',
+    ]);
+
+    const filtered = buildFlattenedTreeRows({
+      rootPath: 'C:\\proj',
+      rootEntries: [readme, srcDir],
+      childrenByPath,
+      expandedPaths: new Set(['C:\\proj\\src', 'C:\\proj\\src\\sub']),
+      loadingPaths: new Set(),
+      sortField: 'name',
+      sortOrder: 'asc',
+      foldersFirst: true,
+      filterQuery: 'notes',
+    });
+    expect(filtered.map((r) => `${r.depth}:${r.entry.name}`)).toEqual([
+      '0:src',
+      '1:sub',
+      '2:notes.txt',
+    ]);
+
+    expect(
+      deduplicateAncestorPaths([
+        'C:\\proj\\src\\sub\\notes.txt',
+        'C:\\proj\\src',
+        'C:\\proj\\README.md',
+        'C:\\proj\\src\\main.c',
+      ]),
+    ).toEqual(['C:\\proj\\src', 'C:\\proj\\README.md']);
   });
 
   it('sorts and filters 10,000 entries well within the 100ms budget', () => {

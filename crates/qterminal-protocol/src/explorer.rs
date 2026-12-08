@@ -150,6 +150,41 @@ pub struct FileColorConfig {
     pub rules: Vec<FileColorRule>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum FilePreviewKind {
+    Text,
+    Image,
+    Binary,
+    TooLarge,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FileContentDto {
+    pub path: String,
+    pub kind: FilePreviewKind,
+    pub content: Option<String>,
+    pub mime_type: Option<String>,
+    #[ts(type = "number")]
+    pub size_bytes: u64,
+    pub is_read_only: bool,
+    pub line_ending: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct WriteFileResult {
+    pub path: String,
+    #[ts(type = "number")]
+    pub bytes_written: u64,
+    #[ts(type = "number")]
+    pub modified_ms: i64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
