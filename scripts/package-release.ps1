@@ -21,7 +21,7 @@ $sidecarDir = Join-Path $RepoRoot "src-tauri\binaries"
 $sidecarTarget = Join-Path $sidecarDir "qterminal-elevated-helper-x86_64-pc-windows-msvc.exe"
 $helperRelease = Join-Path $RepoRoot "target\release\qterminal-elevated-helper.exe"
 $mainRelease = Join-Path $RepoRoot "target\release\qterminal.exe"
-$outDir = Join-Path $RepoRoot "dist-release"
+$outDir = Join-Path (Join-Path $RepoRoot "dist-release") ("{0}v" -f $version)
 
 # Step 1: Build elevated helper in release mode
 Write-Host "=== [1/4] Building qterminal-elevated-helper (release) ==="
@@ -80,10 +80,10 @@ To switch to standard AppData storage, remove 'portable.flag'.
 Compress-Archive -Path (Join-Path $portableStage "*") -DestinationPath $portableZip -Force
 Remove-Item $portableStage -Recurse -Force
 
-# Copy NSIS installer to dist-release if produced
+# Copy current version's NSIS installer to dist-release\<version>v if produced
 $nsisDir = Join-Path $RepoRoot "target\release\bundle\nsis"
 if (-not $SkipNsis -and (Test-Path $nsisDir)) {
-    Get-ChildItem -Path $nsisDir -Filter "*.exe" | ForEach-Object {
+    Get-ChildItem -Path $nsisDir -Filter ("*_{0}_*.exe" -f $version) | ForEach-Object {
         Copy-Item -Path $_.FullName -Destination (Join-Path $outDir $_.Name) -Force
     }
 }

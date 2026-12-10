@@ -31,17 +31,22 @@ export function ShellMenuPopover({ paneId, tab, t }: ShellMenuPopoverProps) {
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.code === 'Escape') {
+      if (event.code === 'Escape' || event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
         closeShellMenu();
+        if (tab.terminalSessionId && !tab.terminalSessionId.startsWith('pending-')) {
+          terminalPool.focus(tab.terminalSessionId);
+        }
       }
     };
     window.addEventListener('pointerdown', handlePointerDown);
-    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
     return () => {
       window.removeEventListener('pointerdown', handlePointerDown);
-      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keydown', handleKeyDown, { capture: true });
     };
-  }, [closeShellMenu, isOpen]);
+  }, [closeShellMenu, isOpen, tab.terminalSessionId]);
 
   if (!isOpen) {
     return null;

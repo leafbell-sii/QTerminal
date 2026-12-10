@@ -146,6 +146,12 @@ export function App({ backend = tauriBackend }: AppProps) {
           })
           .catch(() => {});
       },
+      onCopyTerminal: (sessionId) => {
+        terminalPool.copySelection(sessionId);
+      },
+      onPasteTerminal: (sessionId) => {
+        void terminalPool.pasteFromClipboard(sessionId);
+      },
     });
     return unregisterCommands;
   }, [backend]);

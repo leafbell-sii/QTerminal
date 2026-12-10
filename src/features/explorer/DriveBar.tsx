@@ -60,13 +60,17 @@ export function DriveBar({
     if (!favMenu) return;
     const close = () => setFavMenu(null);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setFavMenu(null);
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setFavMenu(null);
+      }
     };
     window.addEventListener('pointerdown', close);
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, { capture: true });
     return () => {
       window.removeEventListener('pointerdown', close);
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, { capture: true });
     };
   }, [favMenu]);
 
@@ -80,6 +84,7 @@ export function DriveBar({
             key={drive.rootPath}
             type="button"
             className={`qt-explorer-drivebar__btn ${isActive ? 'qt-explorer-drivebar__btn--active' : ''}`}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => onNavigate(drive.rootPath)}
             title={drive.label ? `${drive.label} (${drive.rootPath})` : drive.rootPath}
           >
@@ -102,6 +107,7 @@ export function DriveBar({
             className={`qt-explorer-drivebar__btn ${isActive ? 'qt-explorer-drivebar__btn--active' : ''} ${
               isDropHover ? 'qt-explorer-drivebar__btn--drop' : ''
             }`}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => onNavigate(fav.path)}
             onContextMenu={(e) => {
               e.preventDefault();
@@ -118,6 +124,7 @@ export function DriveBar({
       <button
         type="button"
         className="qt-explorer-drivebar__btn qt-explorer-drivebar__add"
+        onMouseDown={(e) => e.preventDefault()}
         onClick={onAddFavorite}
         title={t('favorites.addCurrentOrCustom')}
         aria-label={t('favorites.addCurrentOrCustom')}

@@ -188,7 +188,7 @@
   font-family: var(--font-mono);
   font-size: 12.5px;
   line-height: 1.5;
-  tab-size: 2;
+  tab-size: 4;
   white-space: pre;
   overflow: auto;
 }
@@ -230,6 +230,7 @@
   font-size: 13px;
   line-height: 1.65;
   color: var(--text-primary);
+  tab-size: 4;
 }
 
 .qt-md-preview h1,
@@ -255,6 +256,13 @@
 
 .qt-md-preview p {
   margin: 0 0 8px;
+  white-space: pre-wrap;
+  tab-size: 4;
+}
+
+.qt-md-text {
+  white-space: pre-wrap;
+  tab-size: 4;
 }
 
 .qt-md-inline-code {
@@ -264,6 +272,8 @@
   border: 1px solid var(--border-subtle);
   font-family: var(--font-mono);
   font-size: 0.9em;
+  white-space: pre-wrap;
+  tab-size: 4;
 }
 
 .qt-md-codeblock {
@@ -290,6 +300,7 @@
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.45;
+  tab-size: 4;
 }
 
 .qt-md-preview blockquote {
@@ -305,11 +316,19 @@
   padding-left: 20px;
 }
 
+.qt-md-list .qt-md-list {
+  margin: 2px 0 4px;
+  padding-left: 22px;
+}
+
 .qt-md-task {
   list-style: none;
   margin-left: -16px;
+}
+
+.qt-md-task__row {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 6px;
 }
 
@@ -329,6 +348,8 @@
   border: 1px solid var(--border-subtle);
   padding: 5px 8px;
   text-align: left;
+  white-space: pre-wrap;
+  tab-size: 4;
 }
 
 .qt-md-table th {
@@ -339,6 +360,13 @@
 .qt-md-link {
   color: var(--accent-primary);
   text-decoration: underline;
+}
+
+.qt-md-img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+  vertical-align: middle;
 }
 
 .qt-md-preview hr {

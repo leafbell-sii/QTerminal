@@ -19,6 +19,7 @@ import {
   normalizeFavoritePath,
   parseBreadcrumbs,
   removeFavorite,
+  resolveCreateTargetDir,
   resolveDragTargetOutcome,
   resolveExplorerDropOperation,
   sortFileEntries,
@@ -257,5 +258,39 @@ describe('explorer domain', () => {
     list = removeFavorite(list, 0);
     expect(list).toHaveLength(1);
     expect(list[0]?.label).toBe('My Projects');
+  });
+
+  it('resolves right-click create target directory for folders, nested files, root files, and empty space', () => {
+    expect(resolveCreateTargetDir(null, 'C:\\work')).toBe('C:\\work');
+    expect(
+      resolveCreateTargetDir(
+        makeEntry({ name: 'subA', path: 'C:\\work\\subA', kind: 'directory', extension: '' }),
+        'C:\\work',
+      ),
+    ).toBe('C:\\work\\subA');
+    expect(
+      resolveCreateTargetDir(
+        makeEntry({ name: 'deep', path: 'C:\\work\\subA\\deep', kind: 'directory', extension: '' }),
+        'C:\\work',
+      ),
+    ).toBe('C:\\work\\subA\\deep');
+    expect(
+      resolveCreateTargetDir(
+        makeEntry({ name: 'inner.txt', path: 'C:\\work\\subA\\inner.txt', kind: 'file' }),
+        'C:\\work',
+      ),
+    ).toBe('C:\\work\\subA');
+    expect(
+      resolveCreateTargetDir(
+        makeEntry({ name: 'root.txt', path: 'C:\\work\\root.txt', kind: 'file' }),
+        'C:\\work',
+      ),
+    ).toBe('C:\\work');
+    expect(
+      resolveCreateTargetDir(
+        makeEntry({ name: 'boot.ini', path: 'C:\\boot.ini', kind: 'file' }),
+        'C:\\',
+      ),
+    ).toBe('C:\\');
   });
 });

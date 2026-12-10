@@ -10,7 +10,8 @@
 **절대 `docs/spec/*.md` 전체를 한꺼번에 읽지 마세요.** 새 세션이나 작업 전환 시 아래 순서만 따릅니다.
 
 1. 먼저 [docs/PROGRESS.md](docs/PROGRESS.md)만 읽어 현재 Phase, 다음 작업, 알려진 함정(Delta)을 확인합니다.
-2. 아래 라우팅 표에서 **현재 작업에 해당하는 1~2개 명세 문서만** 선택적으로 읽습니다.
+2. 버그 수정·문제 건의·유지보수 작업 시 [docs/Problems/Unsolved.md](docs/Problems/Unsolved.md)의 `## 본문`을 함께 확인합니다. (`docs/Problems/Solved.md`는 누적 아카이브이므로 세션 시작 시 읽지 않고, 해결 기록 추가나 과거 회귀 추적 시에만 선택적으로 열람합니다.)
+3. 아래 라우팅 표에서 **현재 작업에 해당하는 1~2개 명세 문서만** 선택적으로 읽습니다.
 
 | 작업 영역 | 필독 문서 |
 | :--- | :--- |
@@ -20,6 +21,7 @@
 | 탐색기(가상스크롤/`CF_HDROP`/아이콘/감시), ConPTY/`xterm.js`, OSC 동기화, UAC Helper, DnD | `docs/spec/03-explorer-and-terminal.md` |
 | 분할 트리 레이아웃, 탭, 디자인 토큰, 프리셋/외부앱, 단축키/한글 IME, i18n | `docs/spec/04-ui-layouts-presets-shortcuts.md` |
 | 디렉토리 스캐폴드, Phase 0~6 작업 목록, Exit Gate & 검증 매트릭스 | `docs/spec/05-implementation-and-verification.md` |
+| 버그 리포트·미해결 이슈 확인/등록 및 해결 이력 기록 | `docs/Problems/Unsolved.md`, `docs/Problems/Solved.md` |
 
 ---
 
@@ -78,23 +80,32 @@ pnpm test
 
 ---
 
-## 5. 상태 기록 & 세션 핸드오프 규칙
+## 5. 상태 기록, 문제 저장소 & 세션 핸드오프 규칙
 
-토큰 효율성과 높은 작업 품질을 위해 기록은 **단일 상태 파일(`docs/PROGRESS.md`)**로 일원화합니다.
+토큰 효율성과 추적 정확도를 위해 기록은 **프로젝트 상태 스냅샷(`docs/PROGRESS.md`)**과 **문제 저장소(`docs/Problems/`)**로 역할을 분리합니다.
 
+### 5.1 프로젝트 상태 스냅샷 (`docs/PROGRESS.md`)
 * **작성 방식**: append-only 일기가 아니라 **덮어쓰기(Snapshot)** 방식으로 관리하며, **항상 120줄 이하**를 유지합니다.
 * **갱신 시점**:
   1. Phase 또는 서브마일스톤의 Exit Gate 통과 직후
   2. 세션 종료/분리 또는 `/compact` 직전
   3. 명세에 없던 Windows API/툴체인 함정이나 트레이드오프를 발견한 시점
 * **기록할 내용 (High-Signal Only)**:
-  * 현재 Phase, 기준 Git 커밋, Phase 0~6 체크리스트
-  * 다음 세션에서 바로 착수할 구체적 작업(3~5줄)
+  * 현재 Phase/버전, 기준 Git 커밋, 로드맵 체크리스트
+  * 다음 세션에서 바로 착수할 구체적 작업(3~5줄; 미해결 버그 상세는 중복 기재하지 않고 `docs/Problems/Unsolved.md` 참조)
   * 최근 Exit Gate 검증 결과 요약
   * **명세 대비 Delta / 재발견 비용이 큰 구현 함정** (최대 10줄; 해결되거나 명세에 반영되면 즉시 삭제)
   * 사용자 수동 확인 대기 항목 (한글 IME, UAC 프롬프트, 외부 탐색기 `CF_HDROP` 등)
 * **기록 금지 (토큰 낭비 방지)**:
-  * 시간순 작업 일기("먼저 A 시도 → 에러 B → 수정 C")
+  * 시간순 작업 일기("먼저 A 시도 → 에러 B → 수정 C"), 개별 버그 상세 중복 기재
   * 수정한 파일 전체 목록 나열 (`git log`/`git status`가 진실 원천)
   * 빌드/테스트 로그 전문이나 `docs/SPEC.md` 내용 재요약
 * **Spec Drift 방지**: DTO·아키텍처·동작 계약이 바뀌면 `docs/PROGRESS.md`에만 적지 말고 해당 `docs/spec/01..05.md`를 직접 갱신합니다.
+
+### 5.2 문제 저장소 워크플로우 (`docs/Problems/`)
+* **접수(건의 시)**: 프롬프트로 문제·오류가 건의되면 먼저 `docs/Problems/Unsolved.md`의 `## 본문`에서 기존 등록 여부를 확인하고, 없으면 해당 파일의 `## 형식`(`date`, `content`, `goal`)에 맞춰 추가합니다.
+* **해결 및 검증**: 아키텍처 가드레일과 섹션 4의 Exit Gate를 통과하고, 가능하면 회귀 방지 테스트를 추가합니다. 동작 계약 변경 시 해당 `docs/spec/01..05.md`도 함께 갱신합니다.
+* **이관(해결 시)**:
+  1. 해결 내용을 `docs/Problems/Solved.md`의 `## 본문`에 기록합니다. 이때 **발견일·해결일(`date`)**, **완료 기준(`goal`) 충족 여부**, **완료 기준과 무관하게 추가한 기능/개선 사항**을 반드시 명시합니다.
+  2. 해결 방식에 따라 관련 문제 N개를 합치거나 분리하여 작성할 수 있습니다.
+  3. 기록이 끝나면 해당 문제를 `docs/Problems/Unsolved.md`에서 삭제합니다.

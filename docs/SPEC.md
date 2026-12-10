@@ -87,4 +87,12 @@
 | [02-contracts-and-schemas.md](spec/02-contracts-and-schemas.md) | 데이터 계약 & JSON 스키마 | `qterminal-protocol` DTO, Tauri Commands & Channels, 통합 `AppError`, `settings`/`presets`/`keybindings`/`file-colors`/`session` JSON 스키마 및 마이그레이션 |
 | [03-explorer-and-terminal.md](spec/03-explorer-and-terminal.md) | 탐색기 & 터미널 엔진 | 파일 탐색기(가상 스크롤, `CF_HDROP`, 휴지통, 아이콘 URI, `notify` 감시, 확장자 색상), ConPTY & `xterm.js` WebGL 관리, 양방향 OSC 동기화, UAC Elevated Helper, 드래그앤드롭 |
 | [04-ui-layouts-presets-shortcuts.md](spec/04-ui-layouts-presets-shortcuts.md) | UI · 레이아웃 · 프리셋 · 단축키 | 분할 트리 레이아웃, 패널 내부 탭, 컴팩트 디자인 토큰, 프리셋 & 외부 프로그램 생명주기, ScanCode 단축키 테이블 & 한글 IME, i18n |
-| [05-implementation-and-verification.md](spec/05-implementation-and-verification.md) | 구현 로드맵 & 검증 기준 | 디렉토리 스캐폴드, Phase 0~6 단계별 작업·완료 게이트, 자동화 테스트 전략, 성능/메모리 벤치마크 프로토콜 |
+| [05-implementation-and-verification.md](spec/05-implementation-and-verification.md) | 구현 로드맵 & 검증 기준 | 디렉토리 스캐폴드, Phase 0~6 단계별 작업·완료 게이트, 자동화 테스트 전략, 성능/메모리 벤치마크 프로토콜, 문제 저장소 이슈 처리 워크플로우 |
+
+### 운영 및 추적 문서 (Operational & Tracking Docs)
+
+| 문서 | 담당 영역 | 관리 방식 |
+| :--- | :--- | :--- |
+| [PROGRESS.md](PROGRESS.md) | 현재 Phase/버전, 다음 작업, Exit Gate, 구현 함정(Delta) | 덮어쓰기 스냅샷 (≤120줄) |
+| [Problems/Unsolved.md](Problems/Unsolved.md) | 미해결 버그·이슈 백로그 (발견일, 증상, 완료 기준) | 건의 시 중복 확인 후 추가, 해결 시 삭제 |
+| [Problems/Solved.md](Problems/Solved.md) | 해결 완료 문제 아카이브 (완료 기준 충족 여부, 추가 기능) | 해결 시 이관 기록 (N개 병합/분리 허용) |

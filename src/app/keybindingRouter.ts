@@ -8,12 +8,38 @@ import {
 import { getActiveTab, useLayoutStore } from '@/stores/layoutStore';
 import { useUiStore } from '@/stores/uiStore';
 
+function isXtermHelperTextarea(target: HTMLElement): boolean {
+  return (
+    target.classList.contains('xterm-helper-textarea') ||
+    Boolean(target.closest('.qt-xterm-host'))
+  );
+}
+
+const NON_TEXT_INPUT_TYPES = new Set([
+  'checkbox',
+  'radio',
+  'button',
+  'submit',
+  'reset',
+  'range',
+  'color',
+  'file',
+  'image',
+]);
+
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
     return false;
   }
+  if (isXtermHelperTextarea(target)) {
+    return false;
+  }
   const tagName = target.tagName;
-  if (tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT') {
+  if (tagName === 'INPUT') {
+    const inputType = ((target as HTMLInputElement).type || 'text').toLowerCase();
+    return !NON_TEXT_INPUT_TYPES.has(inputType);
+  }
+  if (tagName === 'TEXTAREA' || tagName === 'SELECT') {
     return true;
   }
   return target.isContentEditable;
@@ -78,6 +104,9 @@ export function attachKeybindingRouter(
     event.stopPropagation();
 
     const { commandId, payload } = result.binding;
+    if (event.repeat && (commandId === 'terminal.paste' || commandId === 'terminal.copy')) {
+      return;
+    }
     if (payload === undefined) {
       commandBus.dispatch(commandId as CommandId, undefined as never);
     } else {

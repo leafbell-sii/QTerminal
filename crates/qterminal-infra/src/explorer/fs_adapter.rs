@@ -117,6 +117,16 @@ impl FsAdapter {
         }
     }
 
+    fn resolve_open_target(raw: &str) -> String {
+        let trimmed = raw.trim();
+        let lower = trimmed.to_ascii_lowercase();
+        if lower.starts_with("http://") || lower.starts_with("https://") {
+            trimmed.to_string()
+        } else {
+            Self::resolve_path(raw).to_string_lossy().into_owned()
+        }
+    }
+
     fn extract_extension(name: &str, kind: EntryKind) -> String {
         if kind == EntryKind::Directory {
             return String::new();
@@ -665,9 +675,9 @@ impl FileSystemPort for FsAdapter {
     }
 
     fn open_default(&self, path: &str) -> AppResult<()> {
-        let resolved = Self::resolve_path(path);
+        let target = Self::resolve_open_target(path);
         let wide_verb = encode_wide("open");
-        let wide_file = encode_wide(&resolved.to_string_lossy());
+        let wide_file = encode_wide(&target);
 
         #[allow(unsafe_code)]
         let hinst = unsafe {
@@ -796,5 +806,21 @@ mod tests {
         assert_eq!(be_res.kind, FilePreviewKind::Text);
         assert_eq!(be_res.encoding, "UTF-16 BE");
         assert_eq!(be_res.content.as_deref(), Some("Hello"));
+    }
+
+    #[test]
+    fn resolve_open_target_preserves_http_urls_and_normalizes_local_paths() {
+        assert_eq!(
+            FsAdapter::resolve_open_target("https://example.com/docs/a"),
+            "https://example.com/docs/a"
+        );
+        assert_eq!(
+            FsAdapter::resolve_open_target("  HTTP://localhost:3000/path "),
+            "HTTP://localhost:3000/path"
+        );
+        assert_eq!(
+            FsAdapter::resolve_open_target("C:/work/file.md"),
+            "C:\\work\\file.md"
+        );
     }
 }

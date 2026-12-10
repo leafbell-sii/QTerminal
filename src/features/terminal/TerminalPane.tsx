@@ -24,10 +24,12 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
   const api = useBackendApi();
   const isLiveBackend = useIsLiveBackend();
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const paneRootRef = useRef<HTMLDivElement | null>(null);
   const spawningRef = useRef(false);
   const [spawnError, setSpawnError] = useState<string | null>(null);
 
   const focusedPaneId = useLayoutStore((state) => state.focusedPaneId);
+  const activeModal = useUiStore((state) => state.activeModal);
   const theme = useSettingsStore((state) => state.theme);
   const profiles = useTerminalStore((state) => state.profiles);
   const sessionMeta = useTerminalStore((state) =>
@@ -239,7 +241,7 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
       sendResize(fitted.cols, fitted.rows);
     }
 
-    if (useLayoutStore.getState().focusedPaneId === paneId) {
+    if (useLayoutStore.getState().focusedPaneId === paneId && useUiStore.getState().activeModal === null) {
       terminalPool.focus(activeSessionId);
     }
 
@@ -266,10 +268,15 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
   }, [activeSessionId, api, paneId]);
 
   useEffect(() => {
-    if (isFocused && activeSessionId) {
-      terminalPool.focus(activeSessionId);
+    if (!isFocused || activeModal !== null) {
+      return;
     }
-  }, [activeSessionId, isFocused]);
+    if (activeSessionId) {
+      terminalPool.focus(activeSessionId);
+    } else {
+      paneRootRef.current?.focus({ preventScroll: true });
+    }
+  }, [activeModal, activeSessionId, isFocused]);
 
   const handleRestart = () => {
     if (activeSessionId) {
@@ -282,7 +289,7 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
 
   if (!isLiveBackend) {
     return (
-      <div className="qt-terminal-notice">
+      <div ref={paneRootRef} className="qt-terminal-notice" tabIndex={-1}>
         <span>{t('terminal.previewNotice')}</span>
       </div>
     );
@@ -290,7 +297,9 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
 
   return (
     <div
+      ref={paneRootRef}
       className="qt-terminal-pane"
+      tabIndex={-1}
       onPointerDown={() => activeSessionId && terminalPool.focus(activeSessionId)}
     >
       {isDropHover && <div className="qt-terminal-drop-badge">{t('terminal.dropHint')}</div>}

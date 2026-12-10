@@ -6,6 +6,8 @@ export interface CommandRegistryOptions {
   onTerminateSession?: (sessionId: string) => void;
   onSyncPending?: (paneId: string, tabId: string, sessionId: string, targetPath: string) => void;
   onInsertPaths?: (sessionId: string, paths: string[]) => void;
+  onCopyTerminal?: (sessionId: string) => void;
+  onPasteTerminal?: (sessionId: string) => void;
 }
 
 /**
@@ -14,7 +16,13 @@ export interface CommandRegistryOptions {
  * through these identical CommandIds.
  */
 export function registerCoreCommands(options: CommandRegistryOptions = {}): () => void {
-  const { onTerminateSession, onSyncPending, onInsertPaths } = options;
+  const {
+    onTerminateSession,
+    onSyncPending,
+    onInsertPaths,
+    onCopyTerminal,
+    onPasteTerminal,
+  } = options;
 
   const terminateIfLive = (sessionId: string | null | undefined) => {
     if (sessionId && !sessionId.startsWith('pending-')) {
@@ -100,6 +108,32 @@ export function registerCoreCommands(options: CommandRegistryOptions = {}): () =
     commandBus.register('terminal.openShellMenu', ({ paneId }) => {
       const targetId = paneId ?? useLayoutStore.getState().focusedPaneId;
       useUiStore.getState().toggleShellMenu(targetId);
+    }),
+    commandBus.register('terminal.copy', ({ paneId }) => {
+      const state = useLayoutStore.getState();
+      const targetId = paneId ?? state.focusedPaneId;
+      const activeTab = getActiveTab(state.panes[targetId]);
+      if (
+        activeTab &&
+        activeTab.activeView === 'terminal' &&
+        activeTab.terminalSessionId &&
+        !activeTab.terminalSessionId.startsWith('pending-')
+      ) {
+        onCopyTerminal?.(activeTab.terminalSessionId);
+      }
+    }),
+    commandBus.register('terminal.paste', ({ paneId }) => {
+      const state = useLayoutStore.getState();
+      const targetId = paneId ?? state.focusedPaneId;
+      const activeTab = getActiveTab(state.panes[targetId]);
+      if (
+        activeTab &&
+        activeTab.activeView === 'terminal' &&
+        activeTab.terminalSessionId &&
+        !activeTab.terminalSessionId.startsWith('pending-')
+      ) {
+        onPasteTerminal?.(activeTab.terminalSessionId);
+      }
     }),
     commandBus.register('layout.applyTemplate', ({ template }) => {
       useLayoutStore.getState().applyTemplate(template);

@@ -45,6 +45,7 @@ export function PaneHeader({
           type="button"
           className={`qt-pane-mode-btn ${isTerminal ? 'qt-pane-mode-btn--terminal' : ''}`}
           title={t('pane.toggleModeHint')}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => dispatchCommand('pane.toggleMode', { paneId })}
         >
           {hasHiddenTerminal && <span className="qt-status-dot" />}
@@ -56,6 +57,7 @@ export function PaneHeader({
             type="button"
             className="qt-shell-picker-btn"
             title={t('terminal.selectShell')}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => dispatchCommand('terminal.openShellMenu', { paneId })}
           >
             <span>{shellLabel}</span>
@@ -104,6 +106,7 @@ export function PaneHeader({
           type="button"
           className={`qt-icon-btn ${tab.syncLocked ? 'qt-icon-btn--active' : ''}`}
           title={tab.syncLocked ? t('pane.syncLocked') : t('pane.syncUnlocked')}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => dispatchCommand('sync.toggleLock', { paneId })}
         >
           {tab.syncLocked ? '🔒' : '⇄'}
@@ -113,6 +116,7 @@ export function PaneHeader({
           type="button"
           className={`qt-icon-btn ${tab.keepAliveOnSwitch ? 'qt-icon-btn--active' : ''}`}
           title={tab.keepAliveOnSwitch ? t('pane.keepAliveOn') : t('pane.keepAliveOff')}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => onToggleKeepAlive(paneId)}
         >
           {tab.keepAliveOnSwitch ? '●' : '○'}
@@ -122,6 +126,7 @@ export function PaneHeader({
           type="button"
           className={`qt-icon-btn ${isZoomed ? 'qt-icon-btn--active' : ''}`}
           title={isZoomed ? t('pane.zoomOut') : t('pane.zoomIn')}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => dispatchCommand('pane.toggleZoom', { paneId })}
         >
           {isZoomed ? '⤡' : '⤢'}

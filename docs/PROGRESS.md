@@ -7,34 +7,36 @@
 
 ## 1. 현재 상태 (Current Status)
 
-* **현재 단계**: **v0.1.1 릴리즈 준비 완료** (Phase 0~6 + UX 1차 7건 + 버그 수정/즐겨찾기/양방향 DnD 4건 완료)
-* **버전**: `0.1.1` (`Cargo.toml`, `package.json`, `src-tauri/tauri.conf.json` 동기화 완료)
-* **기준 커밋**: `d33c424` (Initial commit) 이후 전체 구현 미커밋 상태
-* **최종 Exit Gate**: 통과 (2026-12-08)
-  * `cargo test --workspace --offline`: **146 passed** (`qterminal-protocol` 75, `qterminal-core` 44, `qterminal-infra` 24 [UTF-16/CP949 디코딩·Win32 OLE DnD 포함], `qterminal-elevated-helper` 2, `src-tauri` 1)
+* **현재 단계**: **v0.1.2 릴리즈 빌드·패키징 완료** (미해결 이슈 **0건** → [Unsolved.md](Problems/Unsolved.md) / 해결 기록 → [Solved.md](Problems/Solved.md))
+* **버전**: `0.1.2` (`Cargo.toml`, `package.json`, `src-tauri/tauri.conf.json`, `Cargo.lock` 동기화 완료)
+* **배포 산출물** (`dist-release\0.1.2v\`): `QTerminal_0.1.2_x64-setup.exe` (2.82 MB), `QTerminal-0.1.2-windows-x64-portable.zip` (4.05 MB)
+* **기준 커밋**: `57d36a2` (`fix: 오류 수정, 0.1.1v`) 이후 v0.1.2 변경사항 전체 미커밋 상태
+* **최종 Exit Gate**: 통과 (2026-12-11)
+  * `cargo test --workspace --offline`: **147 passed** (`qterminal-protocol` 75, `qterminal-core` 44, `qterminal-infra` 25, `qterminal-elevated-helper` 2, `src-tauri` 1)
   * `cargo clippy --workspace --all-targets --offline -- -D warnings`: 경고 0건 통과
   * `ts-rs` 65 bindings (`export_bindings` 66 passed) + `pnpm typecheck` / `pnpm build`: 청크 경고 0건 통과
   * `pnpm lint` (ESLint 계층 경계 포함): 에러·경고 0건 통과
-  * `pnpm test` (Vitest 11 files / **51 passed** — 즐겨찾기 CRUD·트리 접기 레이스 회귀 포함): 통과
+  * `pnpm test` (Vitest 17 files / **70 passed** — 우클릭 생성·모달/팝오버/체크박스/버튼 포커스·터미널 단일 붙여넣기·키보드 패널 이동·마크다운 `\t`/확장 문법/자동 들여쓰기/외부 링크 회귀 포함): 통과
 
 ---
 
 ## 2. Phase 로드맵 & 릴리즈 마일스톤 현황
 
 * [x] **Phase 0~6**: 워크스페이스, 분할 트리, 파일 탐색기, ConPTY 터미널, OSC/DnD/UAC, 프리셋/설정, NFR/패키징
-* [x] **v0.1.1 UX 개선 & 핵심 버그 수정**:
-  * **즐겨찾기 추가/수정/삭제 & 영구 저장**: `settings.json`(`explorer.favorites`) 동기화, 주소창 `☆/★` 즉시 토글, `DriveBar` 우클릭 수정·순서이동·삭제 및 `+` 추가, 폴더 우클릭 추가, `설정 → 즐겨찾기` 탭 일괄 관리
-  * **폴더 트리 접기 오류 수정**: `ExplorerPane`의 `loadDirectory` 의존성 순환(`tree` 객체 의존) 및 무한 감시자 재등록 제거 + `useExplorerTree.refreshExpandedFolders`가 비동기 완료 시 사용자 접기 상태를 덮어쓰지 않도록 수정
-  * **인라인 파일 뷰어 수정 & 한글 인코딩 지원**: 동일 의존성 루프로 인한 `setViewingEntry(null)` 즉시 초기화 제거 + `FsAdapter::read_file_preview` UTF-16 LE/BE BOM 및 Windows ANSI(CP949 `MultiByteToWideChar`) 디코딩 보완
-  * **양방향 파일 드래그앤드롭 완전 구현**: 포인터 이벤트 기반 내부 DnD(패널↔패널·폴더 행·경로 바·즐겨찾기 칩·터미널 쉘 이스케이프 경로입력, `Ctrl`/`Shift` 실시간 고스트 배지, 충돌 모달, 교차 패널 즉시 갱신) + Tauri 네이티브 외부→내부 폴더 하이라이트/갱신 보강 + 창 이탈 시 Win32 OLE `DoDragDrop`(`SHCreateShellItemArrayFromIDLists` + `IDropSource`)로 외부 Windows 탐색기 끌어내기 지원
+* [x] **v0.1.1**: 즐겨찾기 영구 저장/관리, 폴더 트리 접기 안정화, 인라인 뷰어 한글 인코딩(CP949/UTF-16), 양방향 파일 DnD(포인터 내부 DnD + Win32 OLE 외부 끌어내기)
+* [x] **v0.1.2**:
+  * **우클릭 생성 & 모달/포커스 안정화**: 우클릭 대상 폴더 자동 생성·자동 펼침, 모달 키 격리·자동 포커스·닫힘 후 포커스 복귀, 키보드 패널 이동(`Ctrl+Alt+화살표/1..4`) DOM 포커스 동기화, 체크박스·팝오버 `Esc`·버튼 포커스 유지 방지, 동일 경로 탭 전환 초기화
+  * **터미널 `Ctrl+Shift+V` 단일 붙여넣기**: `xterm-helper-textarea` 컨텍스트 판정·`repeat` 가드·150ms 네이티브 paste 가드로 이중 입력 차단
+  * **인라인 마크다운 뷰어/에디터 개선**: `\t` 4칸 탭스톱 보존·다단계 중첩 리스트·확장 문법(`~~~`/다중 백틱 펜스, 정렬·이스케이프 테이블, `__`/`_`, 이미지), 에디터 `Tab`/`Shift+Tab`/`Enter` 자동 들여쓰기(Undo 유지), 외부 링크 기본 브라우저 연동
+  * **문제 저장소 워크플로우 및 패키징 구조 개선**: `docs/Problems/` 도입, `scripts/package-release.ps1` 버전별 하위 폴더(`dist-release\<version>v\`) 출력 적용
 
 ---
 
 ## 3. 다음 착수 작업 (Next Concrete Actions)
 
-1. 실행 중인 `QTerminal.exe` 종료 후 `pnpm package:release`로 `v0.1.1` 설치본(`dist-release/QTerminal_0.1.1_x64-setup.exe`) 및 포터블 ZIP(`dist-release/QTerminal-0.1.1-windows-x64-portable.zip`) 패키징.
-2. 실제 Windows 데스크톱 세션에서 v0.1.1 Manual Smoke Queue(즐겨찾기·폴더 접기·인라인 뷰어·양방향 DnD) 최종 확인.
-3. 수동 검증 통과 후 v0.1.1 커밋 및 태그 생성.
+1. `dist-release\0.1.2v\` 산출물(설치본 또는 포터블)로 실제 Windows 데스크톱 수동 스모크 검증.
+2. 수동 검증 통과 후 v0.1.2 변경사항 커밋 및 릴리즈 태그 정리.
+3. 신규 이슈·개선 요청 접수 시 `docs/Problems/Unsolved.md` 등록 후 워크플로우 진행.
 
 ---
 
@@ -53,5 +55,5 @@
 
 ## 5. 사용자 수동 검증 대기 항목 (Manual Smoke Queue)
 
-* **v0.1.1 신규/수정 4종**: 즐겨찾기 추가(`☆`/`+`/폴더 우클릭)·수정/순서이동/삭제(`DriveBar` 우클릭·설정 탭)·재시작 유지, 폴더 `▸`/`▾` 반복 펼치기/접기, 인라인 뷰어(`Alt+클릭`/`👁`/우클릭, UTF-8 및 한글 CP949/UTF-16 `.txt`, `Ctrl+S` 저장, `Esc` 닫기), 양방향 DnD(내부 패널↔패널·폴더·경로바·즐겨찾기·터미널, 외부 탐색기→QTerminal, QTerminal→외부 탐색기/바탕화면).
+* **v0.1.2 신규/수정 핵심**: 우클릭 생성·모달 키 격리, 터미널 `Ctrl+Shift+V` 단일 붙여넣기, 키보드 패널 이동·체크박스·팝오버 `Esc`·버튼 포커스, 마크다운 `\t`/중첩 리스트/확장 문법/`Tab`·`Enter` 들여쓰기/외부 링크 브라우저 열기.
 * **기존 핵심 스모크**: 한글 103/106 IME, `CF_HDROP` 양방향 복붙, 4종 쉘 + 양방향 OSC 동기화, UAC 관리자 쉘, 프리셋/외부앱, NSIS/포터블 패키징.

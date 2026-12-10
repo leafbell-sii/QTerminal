@@ -73,6 +73,7 @@ export function AddressBar({
         type="button"
         className="qt-explorer-nav-btn"
         disabled={!canBack}
+        onMouseDown={(e) => e.preventDefault()}
         onClick={onBack}
         title={t('explorer.back')}
       >
@@ -82,6 +83,7 @@ export function AddressBar({
         type="button"
         className="qt-explorer-nav-btn"
         disabled={!canForward}
+        onMouseDown={(e) => e.preventDefault()}
         onClick={onForward}
         title={t('explorer.forward')}
       >
@@ -91,6 +93,7 @@ export function AddressBar({
         type="button"
         className="qt-explorer-nav-btn"
         disabled={!canUp}
+        onMouseDown={(e) => e.preventDefault()}
         onClick={onUp}
         title={t('explorer.up')}
       >
@@ -99,6 +102,7 @@ export function AddressBar({
       <button
         type="button"
         className="qt-explorer-nav-btn"
+        onMouseDown={(e) => e.preventDefault()}
         onClick={onRefresh}
         title={t('explorer.refresh')}
       >
@@ -143,6 +147,7 @@ export function AddressBar({
                   type="button"
                   data-crumb-path={seg.path}
                   className={`qt-explorer-crumb ${isDropHover ? 'qt-explorer-crumb--drop' : ''}`}
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => onNavigate(seg.path)}
                 >
                   {seg.label}
@@ -156,6 +161,7 @@ export function AddressBar({
       <button
         type="button"
         className={`qt-explorer-nav-btn ${isFavorited ? 'qt-explorer-nav-btn--fav' : ''}`}
+        onMouseDown={(e) => e.preventDefault()}
         onClick={onToggleFavorite}
         title={isFavorited ? t('favorites.editCurrent') : t('favorites.addCurrent')}
         aria-label={isFavorited ? t('favorites.editCurrent') : t('favorites.addCurrent')}
@@ -166,6 +172,7 @@ export function AddressBar({
       <button
         type="button"
         className={`qt-explorer-nav-btn ${showHidden ? 'qt-explorer-nav-btn--active' : ''}`}
+        onMouseDown={(e) => e.preventDefault()}
         onClick={onToggleHidden}
         title={t('explorer.toggleHidden')}
       >

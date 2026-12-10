@@ -13,6 +13,11 @@ export interface PendingPaste {
   conflictCount: number;
 }
 
+export interface CreateItemRequest {
+  kind: 'folder' | 'file';
+  targetDir: string;
+}
+
 interface UseExplorerActionsParams {
   api: BackendApi;
   isLiveBackend: boolean;
@@ -22,6 +27,7 @@ interface UseExplorerActionsParams {
   onReload: (path: string) => Promise<void>;
   onError: (message: string) => void;
   onItemsRemoved?: (paths: string[]) => void;
+  onItemCreated?: (targetDir: string) => void;
   setCutPaths: (paths: string[]) => void;
   clearCutPaths: () => void;
 }
@@ -35,12 +41,13 @@ export function useExplorerActions({
   onReload,
   onError,
   onItemsRemoved,
+  onItemCreated,
   setCutPaths,
   clearCutPaths,
 }: UseExplorerActionsParams) {
   const [pendingPaste, setPendingPaste] = useState<PendingPaste | null>(null);
   const [pendingPermDelete, setPendingPermDelete] = useState<string[] | null>(null);
-  const [createKind, setCreateKind] = useState<'folder' | 'file' | null>(null);
+  const [createRequest, setCreateRequest] = useState<CreateItemRequest | null>(null);
 
   const copyOrCut = useCallback(
     async (effect: ClipboardFileEffect) => {
@@ -136,22 +143,23 @@ export function useExplorerActions({
 
   const submitCreateItem = useCallback(
     async (name: string) => {
-      if (!createKind) return;
-      const kind = createKind;
-      setCreateKind(null);
+      if (!createRequest) return;
+      const { kind, targetDir } = createRequest;
+      setCreateRequest(null);
       if (!isLiveBackend) return;
       try {
         if (kind === 'folder') {
-          await api.explorerCreateDir(currentPath, name);
+          await api.explorerCreateDir(targetDir, name);
         } else {
-          await api.explorerCreateFile(currentPath, name);
+          await api.explorerCreateFile(targetDir, name);
         }
+        onItemCreated?.(targetDir);
         await onReload(currentPath);
       } catch (e) {
         onError(String(e));
       }
     },
-    [api, createKind, currentPath, isLiveBackend, onError, onReload],
+    [api, createRequest, currentPath, isLiveBackend, onError, onItemCreated, onReload],
   );
 
   const commitRename = useCallback(
@@ -172,8 +180,8 @@ export function useExplorerActions({
     setPendingPaste,
     pendingPermDelete,
     setPendingPermDelete,
-    createKind,
-    setCreateKind,
+    createRequest,
+    setCreateRequest,
     copyOrCut,
     executePaste,
     requestPaste,

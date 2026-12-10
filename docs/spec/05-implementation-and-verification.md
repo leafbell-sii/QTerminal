@@ -14,6 +14,10 @@
 ├── tsconfig.json                      # strict: true, noUncheckedIndexedAccess: true
 ├── docs/
 │   ├── SPEC.md                        # 마스터 명세 인덱스
+│   ├── PROGRESS.md                    # 프로젝트 진행 상태 스냅샷 (≤120줄)
+│   ├── Problems/                      # 문제 저장소 (버그/이슈 추적)
+│   │   ├── Unsolved.md                # 미해결 문제 백로그 (해결 시 삭제)
+│   │   └── Solved.md                  # 해결 완료 문제 아카이브
 │   └── spec/                          # 01~05 서브시스템 상세 명세
 ├── crates/
 │   ├── qterminal-protocol/            # 공유 DTO, Wire Frame, AppError, ts-rs 내보내기
@@ -152,3 +156,17 @@
 | **프리셋** | 레이아웃+탭+시작명령+외부앱 N개 저장/복원 + 전환 시 `keep`/`close_graceful`/`terminate` | Rust/Vitest 통합 테스트 | 자동 |
 | **리소스 NFR** | 콜드 스타트 ≤ 1.5초, 유휴 ≤ 150MB, 4터미널 활성 ≤ 300MB, 모드 전환 ≤ 50ms | Windows 릴리즈 빌드 실측 | 자동+계측 |
 | **비목표 준수** | 탐색기-터미널 연결 색깔 뱃지 없음, 사용자 dotfile 미수정 | 코드 리뷰 + 테스트 | 자동+리뷰 |
+
+---
+
+## 5. 문제 저장소(`docs/Problems/`) 기반 이슈 처리 워크플로우
+
+Phase 구현 이후 또는 사용 중 발견되는 버그·개선 이슈는 `docs/Problems/` 저장소를 단일 진실 원천으로 관리합니다.
+
+| 단계 | 수행 작업 | 산출물 / 게이트 |
+| :--- | :--- | :--- |
+| **1. 접수 및 중복 확인** | 프롬프트로 문제 건의 시 `docs/Problems/Unsolved.md`의 `## 본문`에서 기존 등록 여부를 확인하고, 미등록 건이면 정의된 형식(`date`, `content`, `goal`)으로 추가 | `docs/Problems/Unsolved.md` |
+| **2. 수정 및 회귀 검증** | 계층 경계·350줄 가드레일을 준수해 수정하고, 재발 방지 테스트 추가 후 전체 Exit Gate(`cargo test`, `cargo clippy -D warnings`, `pnpm sync:contracts`, `pnpm lint`, `pnpm typecheck`, `pnpm test`) 통과 | 코드 + 회귀 테스트 녹색 |
+| **3. 명세 동기화 (필요 시)** | 동작 계약·DTO·아키텍처 변경이 수반되면 해당 `docs/spec/01..05.md`를 함께 갱신 (Spec Drift 방지) | `docs/spec/01..05.md` |
+| **4. 해결 이관 및 정리** | `docs/Problems/Solved.md`에 발견일·해결일, 원인/조치, `goal` 각 항목 충족 여부, 완료 기준 외 추가 기능을 기록(해결 방식에 따라 문제 N개 병합·분리 허용)한 뒤 `docs/Problems/Unsolved.md`에서 삭제 | `Solved.md` 추가 + `Unsolved.md` 삭제 |
+| **5. 스냅샷 반영 (필요 시)** | 릴리즈 마일스톤 진행이나 재발견 비용이 큰 구현 함정이 생기면 `docs/PROGRESS.md` 스냅샷(≤120줄) 갱신 (개별 버그 상세 중복 기재 금지) | `docs/PROGRESS.md` |

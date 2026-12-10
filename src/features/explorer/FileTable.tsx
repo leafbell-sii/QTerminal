@@ -135,6 +135,7 @@ export function FileTable({
         <button
           type="button"
           className="qt-explorer-col-btn"
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => onSortChange('name')}
         >
           <span>{t('explorer.colName')}</span>
@@ -143,6 +144,7 @@ export function FileTable({
         <button
           type="button"
           className="qt-explorer-col-btn"
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => onSortChange('extension')}
         >
           <span>{t('explorer.colExt')}</span>
@@ -151,6 +153,7 @@ export function FileTable({
         <button
           type="button"
           className="qt-explorer-col-btn qt-explorer-col-btn--right"
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => onSortChange('size')}
         >
           <span>{sortIndicator('size')}</span>
@@ -159,6 +162,7 @@ export function FileTable({
         <button
           type="button"
           className="qt-explorer-col-btn qt-explorer-col-btn--right"
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => onSortChange('modified')}
         >
           <span>{sortIndicator('modified')}</span>
@@ -170,7 +174,7 @@ export function FileTable({
         ref={scrollRef}
         className="qt-explorer-viewport"
         onContextMenu={(e) => {
-          if (e.target === e.currentTarget) {
+          if (!(e.target instanceof HTMLElement && e.target.closest('.qt-explorer-row'))) {
             onRowContextMenu(null, e);
           }
         }}
@@ -273,6 +277,7 @@ export function FileTable({
                         aria-label={
                           isExpanded ? t('explorer.collapseFolder') : t('explorer.expandFolder')
                         }
+                        onMouseDown={(e) => e.preventDefault()}
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => {
                           e.stopPropagation();

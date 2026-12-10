@@ -2,11 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BackendApi } from '@/contracts/backendApi';
 import type { FileContentDto, FileEntry } from '@/contracts/generated';
 import {
+  applyAutoIndentNewline,
+  applyShiftTabOutdent,
+  applyTabIndent,
   canEditInInlineViewer,
   formatFileSize,
   INLINE_PREVIEW_MAX_BYTES,
   isMarkdownExtension,
   restoreLineEndings,
+  type TextEditResult,
 } from '@/domain/explorer';
 import type { Translator } from '@/shared/i18n';
 import { FileIcon } from './FileIcon';
@@ -50,6 +54,12 @@ export function InlineFileViewer({
   useEffect(() => {
     viewerRef.current?.focus();
   }, [entry.path]);
+
+  useEffect(() => {
+    if (!loading && mdMode === 'edit' && data?.kind === 'text') {
+      textareaRef.current?.focus();
+    }
+  }, [data?.kind, loading, mdMode]);
 
   useEffect(() => {
     let active = true;
@@ -155,22 +165,57 @@ export function InlineFileViewer({
     }
   };
 
+  const applyTextareaEdit = (el: HTMLTextAreaElement, edit: TextEditResult) => {
+    // Preserve native Undo/Redo stack in Chromium/WebView2 when supported.
+    let appliedViaCommand = false;
+    if (typeof document.execCommand === 'function') {
+      try {
+        el.setSelectionRange(edit.replaceStart, edit.replaceEnd);
+        appliedViaCommand =
+          document.execCommand('insertText', false, edit.replacement) &&
+          el.value === edit.text;
+      } catch {
+        appliedViaCommand = false;
+      }
+    }
+
+    if (!appliedViaCommand) {
+      setDraft(edit.text);
+    }
+    setStatusMsg(null);
+    requestAnimationFrame(() => {
+      if (textareaRef.current) {
+        textareaRef.current.selectionStart = edit.selectionStart;
+        textareaRef.current.selectionEnd = edit.selectionEnd;
+      }
+    });
+  };
+
   const handleTextareaKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.nativeEvent.isComposing) return;
-    if (e.key === 'Tab' && editable) {
+    if (e.nativeEvent.isComposing || e.keyCode === 229 || !editable) return;
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+    if (e.key === 'Tab') {
       e.preventDefault();
+      e.stopPropagation();
       const el = e.currentTarget;
-      const start = el.selectionStart;
-      const end = el.selectionEnd;
-      const next = `${draft.slice(0, start)}  ${draft.slice(end)}`;
-      setDraft(next);
-      setStatusMsg(null);
-      requestAnimationFrame(() => {
-        if (textareaRef.current) {
-          textareaRef.current.selectionStart = start + 2;
-          textareaRef.current.selectionEnd = start + 2;
-        }
-      });
+      const edit = e.shiftKey
+        ? applyShiftTabOutdent(draft, el.selectionStart, el.selectionEnd)
+        : applyTabIndent(draft, el.selectionStart, el.selectionEnd);
+      if (edit) {
+        applyTextareaEdit(el, edit);
+      }
+      return;
+    }
+
+    if (e.key === 'Enter' && !e.shiftKey) {
+      const el = e.currentTarget;
+      const edit = applyAutoIndentNewline(draft, el.selectionStart, el.selectionEnd);
+      if (edit) {
+        e.preventDefault();
+        e.stopPropagation();
+        applyTextareaEdit(el, edit);
+      }
     }
   };
 
@@ -319,7 +364,7 @@ export function InlineFileViewer({
           </div>
         ) : isMarkdown && mdMode === 'preview' ? (
           <div className="qt-viewer__markdown-scroll">
-            <MarkdownPreview source={draft} />
+            <MarkdownPreview source={draft} onOpenExternal={onOpenExternal} />
           </div>
         ) : (
           <div className="qt-viewer__editor-wrap">

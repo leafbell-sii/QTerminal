@@ -11,9 +11,29 @@ interface ConflictModalProps {
 }
 
 export function ConflictModal({ conflictCount, onResolve, onCancel, t }: ConflictModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    dialogRef.current?.focus();
+  }, []);
+
   return (
     <div className="qt-explorer-modal-backdrop" onPointerDown={onCancel}>
-      <div className="qt-explorer-modal" onPointerDown={(e) => e.stopPropagation()}>
+      <div
+        ref={dialogRef}
+        className="qt-explorer-modal"
+        role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
+        onPointerDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            onCancel();
+          }
+        }}
+      >
         <h3 className="qt-explorer-modal__title">{t('explorer.conflictTitle')}</h3>
         <p className="qt-explorer-modal__desc">
           {t('explorer.conflictDesc', { count: conflictCount })}
@@ -57,9 +77,29 @@ interface ConfirmDeleteModalProps {
 }
 
 export function ConfirmDeleteModal({ count, onConfirm, onCancel, t }: ConfirmDeleteModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    dialogRef.current?.focus();
+  }, []);
+
   return (
     <div className="qt-explorer-modal-backdrop" onPointerDown={onCancel}>
-      <div className="qt-explorer-modal" onPointerDown={(e) => e.stopPropagation()}>
+      <div
+        ref={dialogRef}
+        className="qt-explorer-modal"
+        role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
+        onPointerDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            onCancel();
+          }
+        }}
+      >
         <h3 className="qt-explorer-modal__title">{t('explorer.confirmPermDeleteTitle')}</h3>
         <p className="qt-explorer-modal__desc">
           {t('explorer.confirmPermDeleteDesc', { count })}
@@ -83,12 +123,13 @@ export function ConfirmDeleteModal({ count, onConfirm, onCancel, t }: ConfirmDel
 
 interface CreateItemModalProps {
   kind: 'folder' | 'file';
+  targetDir: string;
   onSubmit: (name: string) => void;
   onCancel: () => void;
   t: Translator;
 }
 
-export function CreateItemModal({ kind, onSubmit, onCancel, t }: CreateItemModalProps) {
+export function CreateItemModal({ kind, targetDir, onSubmit, onCancel, t }: CreateItemModalProps) {
   const [name, setName] = useState(kind === 'folder' ? 'New Folder' : 'untitled.txt');
   const inputRef = useRef<HTMLInputElement | null>(null);
   const validationError = validateWindowsFilename(name);
@@ -108,17 +149,33 @@ export function CreateItemModal({ kind, onSubmit, onCancel, t }: CreateItemModal
 
   return (
     <div className="qt-explorer-modal-backdrop" onPointerDown={onCancel}>
-      <div className="qt-explorer-modal" onPointerDown={(e) => e.stopPropagation()}>
+      <div
+        className="qt-explorer-modal"
+        role="dialog"
+        aria-modal="true"
+        onPointerDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            onCancel();
+          }
+        }}
+      >
         <h3 className="qt-explorer-modal__title">
           {kind === 'folder' ? t('explorer.newFolder') : t('explorer.newFile')}
         </h3>
+        <p className="qt-explorer-modal__desc" title={targetDir}>
+          {targetDir}
+        </p>
         <input
           ref={inputRef}
           className={`qt-explorer-path-input ${validationError ? 'qt-explorer-rename-input--error' : ''}`}
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
+            e.stopPropagation();
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
               e.preventDefault();
               submit();
             } else if (e.key === 'Escape') {

@@ -2,6 +2,7 @@ export {
   extractDriveLetter,
   getParentDirPath,
   isValidExplorerDropTarget,
+  resolveCreateTargetDir,
   resolveDragTargetOutcome,
   resolveExplorerDropOperation,
   type DragTargetOutcome,
@@ -38,8 +39,16 @@ export {
   parseMarkdown,
   type MarkdownBlock,
   type MarkdownInline,
+  type MarkdownListBlock,
   type MarkdownListItem,
+  type MarkdownTableAlign,
 } from './markdown';
+export {
+  applyAutoIndentNewline,
+  applyShiftTabOutdent,
+  applyTabIndent,
+  type TextEditResult,
+} from './textIndent';
 export { naturalCompare, sortFileEntries } from './naturalSort';
 export {
   canEditInInlineViewer,

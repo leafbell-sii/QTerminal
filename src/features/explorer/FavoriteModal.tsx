@@ -47,6 +47,7 @@ export function FavoriteModal({ state, onSave, onDelete, onCancel, t }: Favorite
         aria-modal="true"
         onPointerDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
+          e.stopPropagation();
           if (e.key === 'Escape') {
             e.preventDefault();
             onCancel();
@@ -66,7 +67,8 @@ export function FavoriteModal({ state, onSave, onDelete, onCancel, t }: Favorite
             placeholder={deriveFavoriteLabel(trimmedPath)}
             onChange={(e) => setLabel(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
+              e.stopPropagation();
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 handleSubmit();
               }
@@ -82,7 +84,8 @@ export function FavoriteModal({ state, onSave, onDelete, onCancel, t }: Favorite
             placeholder="C:\Users\..."
             onChange={(e) => setPath(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
+              e.stopPropagation();
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 handleSubmit();
               }

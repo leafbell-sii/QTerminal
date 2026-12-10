@@ -19,6 +19,8 @@ interface PooledTerminalEntry {
   dataDisposable: IDisposable | null;
   resizeDisposable: IDisposable | null;
   pendingChunks: Uint8Array[];
+  suppressNativePasteUntil: number;
+  removePasteGuard: () => void;
 }
 
 const DARK_THEME: ITheme = {
@@ -70,6 +72,7 @@ const LIGHT_THEME: ITheme = {
 };
 
 const DEFAULT_SCROLLBACK = 5000;
+const NATIVE_PASTE_GUARD_MS = 150;
 
 /**
  * Owns xterm.js Terminal instances and their host DOM elements independently of
@@ -124,9 +127,22 @@ export class TerminalInstancePool {
       dataDisposable: null,
       resizeDisposable: null,
       pendingChunks: [],
+      suppressNativePasteUntil: 0,
+      removePasteGuard: () => {},
     };
 
-    terminal.attachCustomKeyEventHandler((event) => this.handleCustomKey(entry, event));
+    const handleHostPasteCapture = (event: ClipboardEvent) => {
+      if (performance.now() < entry.suppressNativePasteUntil) {
+        entry.suppressNativePasteUntil = 0;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    };
+    hostEl.addEventListener('paste', handleHostPasteCapture, { capture: true });
+    entry.removePasteGuard = () => {
+      hostEl.removeEventListener('paste', handleHostPasteCapture, { capture: true });
+    };
+
     this.entries.set(sessionId, entry);
     return entry;
   }
@@ -184,6 +200,7 @@ export class TerminalInstancePool {
     if (!entry) return;
 
     this.detach(sessionId);
+    entry.removePasteGuard();
     entry.terminal.dispose();
     this.entries.delete(sessionId);
   }
@@ -215,6 +232,35 @@ export class TerminalInstancePool {
     const entry = this.entries.get(sessionId);
     if (entry && entry.opened) {
       entry.terminal.focus();
+    }
+  }
+
+  copySelection(sessionId: string): boolean {
+    const entry = this.entries.get(sessionId);
+    if (!entry || !entry.opened) {
+      return false;
+    }
+    const selection = entry.terminal.getSelection();
+    if (!selection) {
+      return false;
+    }
+    void navigator.clipboard?.writeText(selection).catch(() => {});
+    return true;
+  }
+
+  async pasteFromClipboard(sessionId: string): Promise<void> {
+    const entry = this.entries.get(sessionId);
+    if (!entry || !entry.opened) {
+      return;
+    }
+    entry.suppressNativePasteUntil = performance.now() + NATIVE_PASTE_GUARD_MS;
+    try {
+      const text = await navigator.clipboard?.readText();
+      if (text) {
+        entry.terminal.paste(text);
+      }
+    } catch {
+      // Ignore clipboard read errors when clipboard is empty or unavailable.
     }
   }
 
@@ -266,34 +312,6 @@ export class TerminalInstancePool {
       entry.webglAddon = null;
     }
     this.webglBudget.release(entry.sessionId);
-  }
-
-  private handleCustomKey(entry: PooledTerminalEntry, event: KeyboardEvent): boolean {
-    if (event.type !== 'keydown') {
-      return true;
-    }
-
-    // Ctrl+Shift+C: Copy selection to clipboard without sending SIGINT.
-    if (event.ctrlKey && event.shiftKey && !event.altKey && event.code === 'KeyC') {
-      const selection = entry.terminal.getSelection();
-      if (selection) {
-        void navigator.clipboard?.writeText(selection);
-      }
-      return false;
-    }
-
-    // Ctrl+Shift+V: Paste from clipboard into terminal.
-    if (event.ctrlKey && event.shiftKey && !event.altKey && event.code === 'KeyV') {
-      void navigator.clipboard?.readText().then((text) => {
-        if (text) {
-          entry.terminal.paste(text);
-        }
-      });
-      return false;
-    }
-
-    // Plain Ctrl+C, Ctrl+D, Ctrl+Z, Ctrl+L, etc. pass directly to the shell.
-    return true;
   }
 }
 

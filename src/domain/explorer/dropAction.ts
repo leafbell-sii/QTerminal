@@ -16,6 +16,19 @@ export function getParentDirPath(winPath: string): string {
   return idx > 0 ? normalized.slice(0, idx) : normalized;
 }
 
+export function resolveCreateTargetDir(
+  targetEntry: { path: string; kind: string } | null,
+  currentDir: string,
+): string {
+  if (!targetEntry) {
+    return currentDir;
+  }
+  if (targetEntry.kind === 'directory') {
+    return targetEntry.path;
+  }
+  return getParentDirPath(targetEntry.path) || currentDir;
+}
+
 export function extractDriveLetter(winPath: string): string | null {
   const trimmed = winPath.trim();
   if (trimmed.length >= 2 && /^[a-zA-Z]:/.test(trimmed)) {

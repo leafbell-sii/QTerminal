@@ -9,6 +9,7 @@ import {
   getParentDirPath,
   isPathFavorited,
   normalizeWinPathKey,
+  resolveCreateTargetDir,
   type DropOperation,
   type SortField,
   type SortOrder,
@@ -42,6 +43,31 @@ interface PendingDropConflict {
   conflictCount: number;
 }
 
+const NON_TEXT_INPUT_TYPES = new Set([
+  'checkbox',
+  'radio',
+  'button',
+  'submit',
+  'reset',
+  'range',
+  'color',
+  'file',
+  'image',
+]);
+
+function isEditableOrDialogTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  if (tag === 'INPUT') {
+    const inputType = ((target as HTMLInputElement).type || 'text').toLowerCase();
+    return !NON_TEXT_INPUT_TYPES.has(inputType);
+  }
+  if (tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) {
+    return true;
+  }
+  return Boolean(target.closest('[role="dialog"], .qt-explorer-modal-backdrop'));
+}
+
 interface ExplorerPaneProps {
   paneId: PaneId;
   tab: PaneTab;
@@ -69,10 +95,13 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
 
   const activeFileDrag = useUiStore((s) => s.activeFileDrag);
   const externalDropHover = useUiStore((s) => s.externalDropHover);
+  const activeModal = useUiStore((s) => s.activeModal);
 
+  const focusedPaneId = useLayoutStore((s) => s.focusedPaneId);
   const setTabPath = useLayoutStore((s) => s.setTabPath);
   const navigateBack = useLayoutStore((s) => s.navigateBack);
   const navigateForward = useLayoutStore((s) => s.navigateForward);
+  const isFocused = focusedPaneId === paneId;
 
   const [listing, setListing] = useState<DirListing | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -135,13 +164,14 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
   const loadDirectoryRef = useRef(loadDirectory);
   loadDirectoryRef.current = loadDirectory;
 
-  // Reset navigation-scoped UI only when the workspace path actually changes.
+  // Reset navigation-scoped UI whenever active tab or workspace path changes.
   useEffect(() => {
     setRenamingPath(null);
+    setEditingAddress(false);
     setFilterQuery('');
     setFilterOpen(false);
     setViewingEntry(null);
-  }, [tab.path]);
+  }, [tab.id, tab.path]);
 
   // Load directory listing when path or hidden-file visibility changes.
   useEffect(() => {
@@ -224,6 +254,16 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
   const { handleRowSelect, removePathsFromChecks } = selection;
   const cutPathSet = useMemo(() => new Set(cutPaths.map((p) => p.toLowerCase())), [cutPaths]);
 
+  const handleItemCreated = useCallback(
+    (targetDir: string) => {
+      if (normalizeWinPathKey(targetDir) !== normalizeWinPathKey(tab.path)) {
+        expandFolder(targetDir);
+      }
+      notifyDirsChanged([targetDir]);
+    },
+    [expandFolder, notifyDirsChanged, tab.path],
+  );
+
   const actions = useExplorerActions({
     api,
     isLiveBackend,
@@ -233,9 +273,93 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
     onReload: loadDirectory,
     onError: setErrorMsg,
     onItemsRemoved: removePathsFromChecks,
+    onItemCreated: handleItemCreated,
     setCutPaths,
     clearCutPaths,
   });
+
+  // Keep DOM focus synchronized with logical focusedPaneId on keyboard navigation,
+  // mode/tab/zoom switches, and global modal dismissal.
+  useEffect(() => {
+    if (!isFocused || activeModal !== null) return;
+    const container = containerRef.current;
+    if (!container) return;
+
+    if (
+      actions.createRequest ||
+      favoriteModal ||
+      actions.pendingPaste ||
+      pendingDrop ||
+      actions.pendingPermDelete
+    ) {
+      return;
+    }
+
+    const activeEl = document.activeElement;
+    if (activeEl instanceof HTMLElement && container.contains(activeEl)) {
+      const tag = activeEl.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        activeEl.isContentEditable ||
+        Boolean(activeEl.closest('.qt-viewer')) ||
+        activeEl === container
+      ) {
+        return;
+      }
+    }
+
+    if (viewingEntry) {
+      const viewerTextarea = container.querySelector<HTMLTextAreaElement>('.qt-viewer__textarea');
+      if (viewerTextarea) {
+        viewerTextarea.focus({ preventScroll: true });
+        return;
+      }
+      const viewerRoot = container.querySelector<HTMLElement>('.qt-viewer');
+      if (viewerRoot) {
+        viewerRoot.focus({ preventScroll: true });
+        return;
+      }
+    }
+
+    if (filterOpen && filterInputRef.current) {
+      filterInputRef.current.focus({ preventScroll: true });
+      return;
+    }
+
+    container.focus({ preventScroll: true });
+  }, [
+    activeModal,
+    actions.createRequest,
+    actions.pendingPaste,
+    actions.pendingPermDelete,
+    favoriteModal,
+    filterOpen,
+    isFocused,
+    pendingDrop,
+    tab.id,
+    viewingEntry,
+  ]);
+
+  const restoreFocus = useCallback(() => {
+    requestAnimationFrame(() => {
+      const container = containerRef.current;
+      if (!container) return;
+      if (container.querySelector('[role="dialog"], .qt-explorer-modal-backdrop')) {
+        return;
+      }
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLElement &&
+        container.contains(active) &&
+        isEditableOrDialogTarget(active)
+      ) {
+        return;
+      }
+      container.focus({ preventScroll: true });
+    });
+  }, []);
 
   const favActions = useFavoritesActions({ api, isLiveBackend, onError: setErrorMsg });
 
@@ -404,8 +528,26 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
   );
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (viewingEntry || editingAddress || renamingPath || e.nativeEvent.isComposing) return;
-    if (document.activeElement === filterInputRef.current) return;
+    if (
+      viewingEntry ||
+      editingAddress ||
+      renamingPath ||
+      actions.createRequest ||
+      favoriteModal ||
+      actions.pendingPaste ||
+      pendingDrop ||
+      actions.pendingPermDelete ||
+      e.nativeEvent.isComposing
+    ) {
+      return;
+    }
+    if (
+      document.activeElement === filterInputRef.current ||
+      isEditableOrDialogTarget(e.target) ||
+      isEditableOrDialogTarget(document.activeElement)
+    ) {
+      return;
+    }
 
     if (e.ctrlKey && !e.altKey && !e.shiftKey) {
       if (e.code === 'KeyL') {
@@ -494,7 +636,6 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
       e.preventDefault();
       setFilterOpen(true);
       setFilterQuery((prev) => prev + e.key);
-      requestAnimationFrame(() => filterInputRef.current?.focus());
     }
   };
 
@@ -569,7 +710,10 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
         dropHoverTargetDir={dropHoverCrumbOrFavDir}
         editing={editingAddress}
         onStartEdit={() => setEditingAddress(true)}
-        onCancelEdit={() => setEditingAddress(false)}
+        onCancelEdit={() => {
+          setEditingAddress(false);
+          restoreFocus();
+        }}
         onNavigate={navigateTo}
         onBack={handleBack}
         onForward={handleForward}
@@ -681,8 +825,12 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
             onCommitRename={(entry, newName) => {
               setRenamingPath(null);
               void actions.commitRename(entry, newName);
+              restoreFocus();
             }}
-            onCancelRename={() => setRenamingPath(null)}
+            onCancelRename={() => {
+              setRenamingPath(null);
+              restoreFocus();
+            }}
             t={t}
           />
 
@@ -728,7 +876,10 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
           canRename={Boolean(contextMenu.targetEntry)}
           isFavoriteTarget={Boolean(contextFavoritePath)}
           isTargetAlreadyFavorited={contextTargetFavorited}
-          onClose={() => setContextMenu(null)}
+          onClose={() => {
+            setContextMenu(null);
+            restoreFocus();
+          }}
           onOpen={() => {
             if (contextMenu.targetEntry) openEntry(contextMenu.targetEntry);
           }}
@@ -765,8 +916,18 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
             if (contextMenu.targetEntry) setRenamingPath(contextMenu.targetEntry.path);
           }}
           onDelete={(permanent) => void actions.requestDelete(permanent)}
-          onNewFolder={() => actions.setCreateKind('folder')}
-          onNewFile={() => actions.setCreateKind('file')}
+          onNewFolder={() =>
+            actions.setCreateRequest({
+              kind: 'folder',
+              targetDir: resolveCreateTargetDir(contextMenu.targetEntry, tab.path),
+            })
+          }
+          onNewFile={() =>
+            actions.setCreateRequest({
+              kind: 'file',
+              targetDir: resolveCreateTargetDir(contextMenu.targetEntry, tab.path),
+            })
+          }
           onRevealInOs={() => {
             if (!isLiveBackend) return;
             const target = contextMenu.targetEntry?.path ?? tab.path;
@@ -786,16 +947,21 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
               favActions.add(entry);
             }
             setFavoriteModal(null);
+            restoreFocus();
           }}
           onDelete={
             favoriteModal.mode === 'edit' && favoriteModal.index !== undefined
               ? () => {
                   favActions.remove(favoriteModal.index!);
                   setFavoriteModal(null);
+                  restoreFocus();
                 }
               : undefined
           }
-          onCancel={() => setFavoriteModal(null)}
+          onCancel={() => {
+            setFavoriteModal(null);
+            restoreFocus();
+          }}
           t={t}
         />
       )}
@@ -807,8 +973,12 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
             const job = actions.pendingPaste;
             actions.setPendingPaste(null);
             if (job) void actions.executePaste(job.sources, job.effect, policy);
+            restoreFocus();
           }}
-          onCancel={() => actions.setPendingPaste(null)}
+          onCancel={() => {
+            actions.setPendingPaste(null);
+            restoreFocus();
+          }}
           t={t}
         />
       )}
@@ -820,8 +990,12 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
             const job = pendingDrop;
             setPendingDrop(null);
             if (job) void executeDrop(job.sources, job.destDir, job.operation, policy);
+            restoreFocus();
           }}
-          onCancel={() => setPendingDrop(null)}
+          onCancel={() => {
+            setPendingDrop(null);
+            restoreFocus();
+          }}
           t={t}
         />
       )}
@@ -829,17 +1003,30 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
       {actions.pendingPermDelete && (
         <ConfirmDeleteModal
           count={actions.pendingPermDelete.length}
-          onConfirm={() => void actions.confirmPermanentDelete()}
-          onCancel={() => actions.setPendingPermDelete(null)}
+          onConfirm={() => {
+            void actions.confirmPermanentDelete();
+            restoreFocus();
+          }}
+          onCancel={() => {
+            actions.setPendingPermDelete(null);
+            restoreFocus();
+          }}
           t={t}
         />
       )}
 
-      {actions.createKind && (
+      {actions.createRequest && (
         <CreateItemModal
-          kind={actions.createKind}
-          onSubmit={(name) => void actions.submitCreateItem(name)}
-          onCancel={() => actions.setCreateKind(null)}
+          kind={actions.createRequest.kind}
+          targetDir={actions.createRequest.targetDir}
+          onSubmit={(name) => {
+            void actions.submitCreateItem(name);
+            requestAnimationFrame(() => containerRef.current?.focus());
+          }}
+          onCancel={() => {
+            actions.setCreateRequest(null);
+            requestAnimationFrame(() => containerRef.current?.focus());
+          }}
           t={t}
         />
       )}
