@@ -62,21 +62,26 @@ export component CommandPaletteModal inherits Rectangle {
                     HorizontalLayout {
                         padding-left: 8px;
                         padding-right: 8px;
-                        alignment: space-between;
+                        spacing: 8px;
 
                         VerticalLayout {
+                            horizontal-stretch: 1;
                             alignment: center;
                             Text {
+                                min-width: 0px;
                                 text: item.title;
                                 color: Tokens.text-primary;
                                 font-family: Tokens.font-ui;
                                 font-size: Tokens.font-size-ui;
+                                overflow: elide;
                             }
                             if item.subtitle != "" : Text {
+                                min-width: 0px;
                                 text: item.subtitle;
                                 color: Tokens.text-muted;
                                 font-family: Tokens.font-ui;
                                 font-size: Tokens.font-size-xs;
+                                overflow: elide;
                             }
                         }
 

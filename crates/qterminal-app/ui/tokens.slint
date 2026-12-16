@@ -13,9 +13,9 @@ export global Tokens {
     out property <length> radius-sm: 3px;
     out property <length> radius-md: 5px;
 
-    // Typography
-    out property <string> font-ui: "Segoe UI Variable";
-    out property <string> font-mono: "Cascadia Mono";
+    // Typography (populated at startup with verified installed Windows fonts)
+    in-out property <string> font-ui: "Malgun Gothic";
+    in-out property <string> font-mono: "Consolas";
     out property <length> font-size-ui: 13px;
     out property <length> font-size-sm: 12px;
     out property <length> font-size-xs: 11px;

@@ -1,6 +1,33 @@
 import { Tokens } from "tokens.slint";
 import { PaneSlotItem } from "types.slint";
 import { ExplorerView } from "explorer_view.slint";
+import { VectorIcon } from "icons.slint";
+
+component PaneIconButton inherits Rectangle {
+    in property <string> icon-name;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    callback clicked();
+
+    width: 22px;
+    height: 20px;
+    border-radius: Tokens.radius-sm;
+    background: ta.has-hover
+        ? (danger ? Tokens.status-danger : Tokens.bg-hover)
+        : (active ? Tokens.accent-subtle : transparent);
+
+    VectorIcon {
+        icon-name: root.icon-name;
+        icon-color: (ta.has-hover && danger) ? #ffffff : (active ? Tokens.accent-primary : Tokens.text-secondary);
+        icon-size: 12px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
 
 export component PaneFrame inherits Rectangle {
     in property <PaneSlotItem> slot;
@@ -46,29 +73,25 @@ export component PaneFrame inherits Rectangle {
                 padding-left: 6px;
                 padding-right: 4px;
                 spacing: 6px;
-                alignment: space-between;
 
-                HorizontalLayout {
-                    spacing: 6px;
-                    alignment: start;
+                Text {
+                    text: "#" + slot.index;
+                    color: slot.focused ? Tokens.accent-primary : Tokens.text-muted;
+                    font-family: Tokens.font-mono;
+                    font-size: Tokens.font-size-xs;
+                    vertical-alignment: center;
+                }
 
-                    Text {
-                        text: "#" + slot.index;
-                        color: slot.focused ? Tokens.accent-primary : Tokens.text-muted;
-                        font-family: Tokens.font-mono;
-                        font-size: Tokens.font-size-xs;
-                        vertical-alignment: center;
-                    }
-
-                    Text {
-                        text: slot.tab-label;
-                        color: Tokens.text-primary;
-                        font-family: Tokens.font-ui;
-                        font-size: Tokens.font-size-sm;
-                        font-weight: slot.focused ? 600 : 400;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
+                Text {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    text: slot.tab-label;
+                    color: Tokens.text-primary;
+                    font-family: Tokens.font-ui;
+                    font-size: Tokens.font-size-sm;
+                    font-weight: slot.focused ? 600 : 400;
+                    vertical-alignment: center;
+                    overflow: elide;
                 }
 
                 HorizontalLayout {
@@ -101,61 +124,24 @@ export component PaneFrame inherits Rectangle {
                         }
                     }
 
-                    // Split Horizontal
-                    Rectangle {
-                        width: 22px;
-                        height: 20px;
+                    PaneIconButton {
                         y: (parent.height - self.height) / 2;
-                        border-radius: Tokens.radius-sm;
-                        background: sh-ta.has-hover ? Tokens.bg-hover : transparent;
-                        Text {
-                            text: "⬌";
-                            color: Tokens.text-secondary;
-                            font-size: Tokens.font-size-xs;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                        sh-ta := TouchArea {
-                            clicked => { root.split-pane(slot.pane-id, true); }
-                        }
+                        icon-name: "split-h";
+                        clicked => { root.split-pane(slot.pane-id, true); }
                     }
 
-                    // Zoom Toggle
-                    Rectangle {
-                        width: 22px;
-                        height: 20px;
+                    PaneIconButton {
                         y: (parent.height - self.height) / 2;
-                        border-radius: Tokens.radius-sm;
-                        background: zm-ta.has-hover ? Tokens.bg-hover : (slot.zoomed ? Tokens.accent-subtle : transparent);
-                        Text {
-                            text: slot.zoomed ? "⊡" : "⊞";
-                            color: slot.zoomed ? Tokens.accent-primary : Tokens.text-secondary;
-                            font-size: Tokens.font-size-xs;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                        zm-ta := TouchArea {
-                            clicked => { root.toggle-zoom(slot.pane-id); }
-                        }
+                        icon-name: slot.zoomed ? "unzoom" : "zoom";
+                        active: slot.zoomed;
+                        clicked => { root.toggle-zoom(slot.pane-id); }
                     }
 
-                    // Close Pane
-                    Rectangle {
-                        width: 22px;
-                        height: 20px;
+                    PaneIconButton {
                         y: (parent.height - self.height) / 2;
-                        border-radius: Tokens.radius-sm;
-                        background: cl-ta.has-hover ? Tokens.status-danger : transparent;
-                        Text {
-                            text: "×";
-                            color: cl-ta.has-hover ? #ffffff : Tokens.text-secondary;
-                            font-size: Tokens.font-size-sm;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                        cl-ta := TouchArea {
-                            clicked => { root.close-pane(slot.pane-id); }
-                        }
+                        icon-name: "close";
+                        danger: true;
+                        clicked => { root.close-pane(slot.pane-id); }
                     }
                 }
             }
@@ -177,12 +163,13 @@ export component PaneFrame inherits Rectangle {
                 padding-left: 8px;
                 padding-right: 6px;
                 spacing: 6px;
-                alignment: space-between;
 
                 Text {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
                     text: slot.path;
                     color: Tokens.text-secondary;
-                    font-family: Tokens.font-mono;
+                    font-family: Tokens.font-ui;
                     font-size: Tokens.font-size-sm;
                     vertical-alignment: center;
                     overflow: elide;
@@ -198,7 +185,7 @@ export component PaneFrame inherits Rectangle {
                     border-color: Tokens.border-subtle;
 
                     Text {
-                        text: "↗ WT";
+                        text: "WT";
                         color: Tokens.text-secondary;
                         font-family: Tokens.font-mono;
                         font-size: Tokens.font-size-xs;
@@ -212,17 +199,21 @@ export component PaneFrame inherits Rectangle {
             }
         }
 
-        // Pane Body (Native Terminal RGBA surface / Phase 5 Explorer mount area)
+        // Pane Body (Native Terminal RGBA surface / ExplorerView)
         Rectangle {
             vertical-stretch: 1;
             background: slot.is-terminal ? Tokens.bg-terminal : Tokens.bg-surface;
             clip: true;
 
             if slot.is-terminal && slot.has-terminal-image : Image {
+                x: 0px;
+                y: 0px;
                 width: parent.width;
                 height: parent.height;
                 source: slot.terminal-image;
-                image-fit: fill;
+                image-fit: contain;
+                horizontal-alignment: left;
+                vertical-alignment: top;
             }
 
             if slot.is-terminal : TouchArea {

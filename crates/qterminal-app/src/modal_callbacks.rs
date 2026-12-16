@@ -201,6 +201,7 @@ pub fn bind_modal_callbacks(
             st.settings.explorer.show_hidden_files = show;
             let _ = cfg.save_settings(st.settings.clone());
         }
+        e.borrow_mut().refresh_all_loaded(show);
         if let Some(a) = weak.upgrade() {
             refresh_all(&a, &c, &p, &e);
         }

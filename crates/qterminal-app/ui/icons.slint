@@ -1,0 +1,188 @@
+// Crisp 16x16 vector icons (replaces unreliable Unicode symbols across Windows fonts).
+
+export component VectorIcon inherits Rectangle {
+    in property <string> icon-name;
+    in property <color> icon-color: #9da7b3;
+    in property <length> icon-size: 14px;
+
+    width: icon-size;
+    height: icon-size;
+
+    // Window controls
+    if icon-name == "minimize" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: icon-color; stroke-width: 1.4px;
+        MoveTo { x: 3; y: 8; }
+        LineTo { x: 13; y: 8; }
+    }
+    if icon-name == "maximize" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: icon-color; stroke-width: 1.3px;
+        MoveTo { x: 3.5; y: 3.5; }
+        LineTo { x: 12.5; y: 3.5; }
+        LineTo { x: 12.5; y: 12.5; }
+        LineTo { x: 3.5; y: 12.5; }
+        Close {}
+    }
+    if icon-name == "restore" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: icon-color; stroke-width: 1.2px;
+        MoveTo { x: 5; y: 3; }
+        LineTo { x: 13; y: 3; }
+        LineTo { x: 13; y: 11; }
+        MoveTo { x: 3; y: 5.5; }
+        LineTo { x: 10.5; y: 5.5; }
+        LineTo { x: 10.5; y: 13; }
+        LineTo { x: 3; y: 13; }
+        Close {}
+    }
+    if icon-name == "close" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: icon-color; stroke-width: 1.5px;
+        MoveTo { x: 4; y: 4; }
+        LineTo { x: 12; y: 12; }
+        MoveTo { x: 12; y: 4; }
+        LineTo { x: 4; y: 12; }
+    }
+
+    // Theme & Titlebar actions
+    if icon-name == "sun" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: icon-color; stroke-width: 1.3px;
+        MoveTo { x: 8; y: 1.5; } LineTo { x: 8; y: 3.5; }
+        MoveTo { x: 8; y: 12.5; } LineTo { x: 8; y: 14.5; }
+        MoveTo { x: 1.5; y: 8; } LineTo { x: 3.5; y: 8; }
+        MoveTo { x: 12.5; y: 8; } LineTo { x: 14.5; y: 8; }
+        MoveTo { x: 3.4; y: 3.4; } LineTo { x: 4.8; y: 4.8; }
+        MoveTo { x: 11.2; y: 11.2; } LineTo { x: 12.6; y: 12.6; }
+        MoveTo { x: 12.6; y: 3.4; } LineTo { x: 11.2; y: 4.8; }
+        MoveTo { x: 4.8; y: 11.2; } LineTo { x: 3.4; y: 12.6; }
+        MoveTo { x: 10.5; y: 8; }
+        ArcTo { radius-x: 2.5; radius-y: 2.5; x: 5.5; y: 8; }
+        ArcTo { radius-x: 2.5; radius-y: 2.5; x: 10.5; y: 8; }
+    }
+    if icon-name == "moon" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: icon-color; stroke-width: 1.3px;
+        MoveTo { x: 12.5; y: 9.8; }
+        ArcTo { radius-x: 4.8; radius-y: 4.8; x: 6.2; y: 3.5; large-arc: true; sweep: true; }
+        ArcTo { radius-x: 3.8; radius-y: 3.8; x: 12.5; y: 9.8; }
+        Close {}
+    }
+    if icon-name == "palette" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: icon-color; stroke-width: 1.3px;
+        MoveTo { x: 3; y: 5; } LineTo { x: 6.5; y: 8; } LineTo { x: 3; y: 11; }
+        MoveTo { x: 8; y: 11; } LineTo { x: 13; y: 11; }
+    }
+    if icon-name == "settings" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: icon-color; stroke-width: 1.3px;
+        MoveTo { x: 8; y: 2; } LineTo { x: 8; y: 4; }
+        MoveTo { x: 8; y: 12; } LineTo { x: 8; y: 14; }
+        MoveTo { x: 2; y: 8; } LineTo { x: 4; y: 8; }
+        MoveTo { x: 12; y: 8; } LineTo { x: 14; y: 8; }
+        MoveTo { x: 3.8; y: 3.8; } LineTo { x: 5.2; y: 5.2; }
+        MoveTo { x: 10.8; y: 10.8; } LineTo { x: 12.2; y: 12.2; }
+        MoveTo { x: 12.2; y: 3.8; } LineTo { x: 10.8; y: 5.2; }
+        MoveTo { x: 5.2; y: 10.8; } LineTo { x: 3.8; y: 12.2; }
+        MoveTo { x: 11; y: 8; }
+        ArcTo { radius-x: 3; radius-y: 3; x: 5; y: 8; }
+        ArcTo { radius-x: 3; radius-y: 3; x: 11; y: 8; }
+    }
+
+    // Pane actions
+    if icon-name == "split-h" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: icon-color; stroke-width: 1.3px;
+        MoveTo { x: 2.5; y: 3; } LineTo { x: 13.5; y: 3; } LineTo { x: 13.5; y: 13; } LineTo { x: 2.5; y: 13; } Close {}
+        MoveTo { x: 8; y: 3; } LineTo { x: 8; y: 13; }
+    }
+    if icon-name == "zoom" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: icon-color; stroke-width: 1.3px;
+        MoveTo { x: 3; y: 6; } LineTo { x: 3; y: 3; } LineTo { x: 6; y: 3; }
+        MoveTo { x: 10; y: 3; } LineTo { x: 13; y: 3; } LineTo { x: 13; y: 6; }
+        MoveTo { x: 13; y: 10; } LineTo { x: 13; y: 13; } LineTo { x: 10; y: 13; }
+        MoveTo { x: 6; y: 13; } LineTo { x: 3; y: 13; } LineTo { x: 3; y: 10; }
+    }
+    if icon-name == "unzoom" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: icon-color; stroke-width: 1.3px;
+        MoveTo { x: 6; y: 3; } LineTo { x: 6; y: 6; } LineTo { x: 3; y: 6; }
+        MoveTo { x: 10; y: 3; } LineTo { x: 10; y: 6; } LineTo { x: 13; y: 6; }
+        MoveTo { x: 10; y: 13; } LineTo { x: 10; y: 10; } LineTo { x: 13; y: 10; }
+        MoveTo { x: 6; y: 13; } LineTo { x: 6; y: 10; } LineTo { x: 3; y: 10; }
+    }
+
+    // Explorer toolbar & list icons
+    if icon-name == "up" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: icon-color; stroke-width: 1.4px;
+        MoveTo { x: 8; y: 13; } LineTo { x: 8; y: 3.5; }
+        MoveTo { x: 4.5; y: 7; } LineTo { x: 8; y: 3.5; } LineTo { x: 11.5; y: 7; }
+    }
+    if icon-name == "refresh" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: icon-color; stroke-width: 1.3px;
+        MoveTo { x: 12.5; y: 8; }
+        ArcTo { radius-x: 4.5; radius-y: 4.5; x: 8; y: 3.5; large-arc: true; sweep: true; }
+        MoveTo { x: 8; y: 1.8; } LineTo { x: 10.5; y: 3.5; } LineTo { x: 8; y: 5.5; }
+    }
+    if icon-name == "plus" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: icon-color; stroke-width: 1.5px;
+        MoveTo { x: 8; y: 3; } LineTo { x: 8; y: 13; }
+        MoveTo { x: 3; y: 8; } LineTo { x: 13; y: 8; }
+    }
+    if icon-name == "copy" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: icon-color; stroke-width: 1.2px;
+        MoveTo { x: 5.5; y: 5.5; } LineTo { x: 12.5; y: 5.5; } LineTo { x: 12.5; y: 13.5; } LineTo { x: 5.5; y: 13.5; } Close {}
+        MoveTo { x: 3.5; y: 10.5; } LineTo { x: 3.5; y: 2.5; } LineTo { x: 10; y: 2.5; }
+    }
+    if icon-name == "paste" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: icon-color; stroke-width: 1.2px;
+        MoveTo { x: 5.5; y: 3.5; } LineTo { x: 3.5; y: 3.5; } LineTo { x: 3.5; y: 13.5; } LineTo { x: 12.5; y: 13.5; } LineTo { x: 12.5; y: 3.5; } LineTo { x: 10.5; y: 3.5; }
+        MoveTo { x: 5.5; y: 2.5; } LineTo { x: 10.5; y: 2.5; } LineTo { x: 10.5; y: 5; } LineTo { x: 5.5; y: 5; } Close {}
+    }
+    if icon-name == "trash" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: icon-color; stroke-width: 1.2px;
+        MoveTo { x: 3; y: 4.5; } LineTo { x: 13; y: 4.5; }
+        MoveTo { x: 6; y: 4.5; } LineTo { x: 6; y: 2.5; } LineTo { x: 10; y: 2.5; } LineTo { x: 10; y: 4.5; }
+        MoveTo { x: 4.5; y: 4.5; } LineTo { x: 5.2; y: 13.5; } LineTo { x: 10.8; y: 13.5; } LineTo { x: 11.5; y: 4.5; }
+    }
+    if icon-name == "folder" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: icon-color; stroke-width: 1.2px;
+        MoveTo { x: 2; y: 4; } LineTo { x: 6.5; y: 4; } LineTo { x: 8; y: 5.5; } LineTo { x: 14; y: 5.5; }
+        LineTo { x: 14; y: 12.5; } LineTo { x: 2; y: 12.5; } Close {}
+    }
+    if icon-name == "file" : Path {
+        width: 100%; height: 100%;
+        viewbox-width: 16; viewbox-height: 16;
+        stroke: icon-color; stroke-width: 1.2px;
+        MoveTo { x: 4; y: 2.5; } LineTo { x: 9.5; y: 2.5; } LineTo { x: 12.5; y: 5.5; }
+        LineTo { x: 12.5; y: 13.5; } LineTo { x: 4; y: 13.5; } Close {}
+    }
+}

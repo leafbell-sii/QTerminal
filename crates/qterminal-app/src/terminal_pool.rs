@@ -52,6 +52,36 @@ impl TerminalPool {
         }
     }
 
+    pub fn set_scale_factor(&mut self, scale: f32) {
+        if self.rasterizer.set_scale_factor(scale) {
+            for sess in self.sessions.values_mut() {
+                sess.cached_image = None;
+            }
+        }
+    }
+
+    pub fn resolve_default_shell_profile(&self, preferred: Option<&str>) -> String {
+        let profiles = self.manager.list_profiles();
+        if let Some(pref) = preferred.map(str::trim).filter(|s| !s.is_empty()) {
+            if profiles.iter().any(|p| p.id == pref) {
+                return pref.to_string();
+            }
+            let auto_pref = format!("auto:{pref}");
+            if profiles.iter().any(|p| p.id == auto_pref) {
+                return auto_pref;
+            }
+        }
+        for fallback in ["auto:pwsh", "auto:winps", "auto:cmd"] {
+            if profiles.iter().any(|p| p.id == fallback) {
+                return fallback.to_string();
+            }
+        }
+        profiles
+            .first()
+            .map(|p| p.id.clone())
+            .unwrap_or_else(|| "auto:cmd".to_string())
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn spawn_session(
         &mut self,
@@ -140,6 +170,7 @@ impl TerminalPool {
         };
 
         let mut changed = false;
+        let mut replies: Vec<(String, String)> = Vec::new();
         for (session_id, ev) in events {
             let Some(sess) = self.sessions.get_mut(&session_id) else {
                 continue;
@@ -149,6 +180,9 @@ impl TerminalPool {
                     if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(&data_base64)
                     {
                         sess.emulator.feed_bytes(&bytes);
+                        for reply in sess.emulator.drain_pty_writes() {
+                            replies.push((session_id.clone(), reply));
+                        }
                         changed = true;
                     }
                 }
@@ -166,6 +200,9 @@ impl TerminalPool {
                 }
                 PtyStreamEvent::PromptState { .. } => {}
             }
+        }
+        for (session_id, reply) in replies {
+            let _ = self.manager.write(&[session_id], &reply);
         }
         changed
     }

@@ -26,17 +26,19 @@ use slint::{ComponentHandle, Timer, TimerMode};
 use crate::explorer_callbacks::{bind_explorer_callbacks, refresh_all};
 use crate::explorer_controller::ExplorerController;
 use crate::modal_callbacks::bind_modal_callbacks;
+use crate::platform::fonts::resolve_installed_fonts;
+use crate::platform::window_state::WindowStateTracker;
 use crate::platform::winit_bridge::{self, WinitInputEvent};
 use crate::state::AppController;
 use crate::terminal_pool::TerminalPool;
-use crate::ui_callbacks::{bind_pane_callbacks, bind_window_callbacks, bind_workspace_callbacks};
+use crate::ui_callbacks::{bind_pane_callbacks, bind_workspace_callbacks, bind_window_callbacks};
 use crate::viewmodel::sync_ui;
 
 pub mod generated {
     #![allow(clippy::all, clippy::unwrap_used, clippy::expect_used, unsafe_code)]
     slint::include_modules!();
 }
-use generated::AppWindow;
+use generated::{AppWindow, Tokens};
 
 fn main() -> Result<(), slint::PlatformError> {
     let storage = Arc::new(JsonStorageAdapter::resolve_default());
@@ -47,48 +49,54 @@ fn main() -> Result<(), slint::PlatformError> {
         .as_ref()
         .map(|b| PathBuf::from(&b.data_dir))
         .unwrap_or_else(|| PathBuf::from("."));
-    let (font_family, font_size, line_height, scrollback) = bundle
+    let preferred_mono = bundle
+        .as_ref()
+        .map(|b| b.settings.font.terminal_family.as_str());
+    let resolved_fonts = resolve_installed_fonts(preferred_mono);
+    let (font_size, line_height, scrollback) = bundle
         .as_ref()
         .map(|b| {
-            let fam = b
-                .settings
-                .font
-                .terminal_family
-                .split(',')
-                .next()
-                .unwrap_or("Cascadia Mono")
-                .trim()
-                .to_string();
             (
-                fam,
                 b.settings.font.terminal_size_px as f32,
                 b.settings.font.terminal_line_height as f32,
                 b.settings.terminal.scrollback_lines as usize,
             )
         })
-        .unwrap_or_else(|| ("Cascadia Mono".to_string(), 13.0, 1.2, 5000));
+        .unwrap_or((13.0, 1.2, 5000));
 
     let default_dir = std::env::var("USERPROFILE")
         .ok()
         .or_else(|| bundle.as_ref().and_then(|b| b.known_folders.desktop.clone()))
         .unwrap_or_else(|| r"C:\".to_string());
 
-    let ctrl = Rc::new(RefCell::new(AppController::from_bundle(
-        bundle.as_ref(),
-        default_dir,
-    )));
     let pool = Rc::new(RefCell::new(TerminalPool::new(
         data_dir,
-        &font_family,
+        &resolved_fonts.mono_family,
         font_size,
         line_height,
         scrollback,
     )));
+    let preferred_shell = bundle
+        .as_ref()
+        .map(|b| b.settings.terminal.default_shell_profile_id.as_str());
+    let default_shell = pool.borrow().resolve_default_shell_profile(preferred_shell);
+
+    let ctrl = Rc::new(RefCell::new(AppController::from_bundle(
+        bundle.as_ref(),
+        default_dir,
+        default_shell,
+    )));
     let explorer = Rc::new(RefCell::new(ExplorerController::new(
         bundle.as_ref().map(|b| b.file_colors.clone()),
     )));
+    let window_tracker = WindowStateTracker::new(Arc::clone(&config_service));
 
     let app = AppWindow::new()?;
+    {
+        let tokens = app.global::<Tokens>();
+        tokens.set_font_ui(slint::SharedString::from(resolved_fonts.ui_family.as_str()));
+        tokens.set_font_mono(slint::SharedString::from(resolved_fonts.mono_family.as_str()));
+    }
     refresh_all(&app, &ctrl, &pool, &explorer);
 
     {
@@ -98,40 +106,50 @@ fn main() -> Result<(), slint::PlatformError> {
             Rc::clone(&pool),
             Rc::clone(&explorer),
         );
-        winit_bridge::attach_winit_input_bridge(app.window(), move |input| match input {
-            WinitInputEvent::ImeCommit(text) => {
-                if let Some(sid) = c.borrow().focused_terminal_session_id() {
-                    p.borrow_mut().send_committed_text(&sid, &text);
-                    return true;
-                }
-                false
-            }
-            WinitInputEvent::KeyDown { event, text } => {
-                let handled = c.borrow_mut().handle_key_event(event.clone());
-                if handled {
+        winit_bridge::attach_winit_input_bridge(
+            app.window(),
+            Arc::clone(&window_tracker),
+            move |input| match input {
+                WinitInputEvent::MaximizedChanged(max) => {
                     if let Some(a) = weak.upgrade() {
-                        refresh_all(&a, &c, &p, &e);
+                        a.set_is_maximized(max);
                     }
-                    return true;
+                    false
                 }
-                if !event.is_composing {
+                WinitInputEvent::ImeCommit(text) => {
                     if let Some(sid) = c.borrow().focused_terminal_session_id() {
-                        p.borrow_mut().send_key(
-                            &sid,
-                            &event.code,
-                            text.as_deref(),
-                            VtModifiers {
-                                ctrl: event.ctrl_key,
-                                alt: event.alt_key,
-                                shift: event.shift_key,
-                            },
-                        );
+                        p.borrow_mut().send_committed_text(&sid, &text);
                         return true;
                     }
+                    false
                 }
-                false
-            }
-        });
+                WinitInputEvent::KeyDown { event, text } => {
+                    let handled = c.borrow_mut().handle_key_event(event.clone());
+                    if handled {
+                        if let Some(a) = weak.upgrade() {
+                            refresh_all(&a, &c, &p, &e);
+                        }
+                        return true;
+                    }
+                    if !event.is_composing {
+                        if let Some(sid) = c.borrow().focused_terminal_session_id() {
+                            p.borrow_mut().send_key(
+                                &sid,
+                                &event.code,
+                                text.as_deref(),
+                                VtModifiers {
+                                    ctrl: event.ctrl_key,
+                                    alt: event.alt_key,
+                                    shift: event.shift_key,
+                                },
+                            );
+                            return true;
+                        }
+                    }
+                    false
+                }
+            },
+        );
     }
 
     let frame_timer = Timer::default();
@@ -151,7 +169,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 let mut exp_mut = e.borrow_mut();
                 for pane_id in dirty_panes {
                     if let Some(path) = ctrl_ref.pane_path(&pane_id) {
-                        exp_mut.refresh_pane(&pane_id, &path, false);
+                        exp_mut.refresh_pane(&pane_id, &path, ctrl_ref.show_hidden);
                     }
                 }
             }
@@ -166,7 +184,7 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
-    bind_window_callbacks(&app);
+    bind_window_callbacks(&app, window_tracker);
     bind_workspace_callbacks(&app, &ctrl, &pool, &explorer);
     bind_pane_callbacks(&app, &ctrl, &pool, &explorer);
     bind_explorer_callbacks(&app, &ctrl, &pool, &explorer);

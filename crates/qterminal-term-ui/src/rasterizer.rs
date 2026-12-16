@@ -1,5 +1,5 @@
 use cosmic_text::{
-    Attrs, Buffer, Family, FontSystem, Metrics, Shaping, SwashCache, Weight,
+    Attrs, Buffer, Family, FontSystem, Metrics, Shaping, SwashCache, SwashContent, Weight,
 };
 
 use crate::colors::{Rgba, TerminalPalette};
@@ -22,6 +22,9 @@ pub trait TerminalRenderer {
 pub struct CosmicRasterizer {
     font_system: FontSystem,
     swash_cache: SwashCache,
+    base_font_size: f32,
+    line_height_ratio: f32,
+    scale_factor: f32,
     font_size: f32,
     line_height: f32,
     cell_width: f32,
@@ -36,14 +39,21 @@ impl CosmicRasterizer {
     pub fn new(font_family: &str, font_size: f32, line_height_ratio: f32) -> Self {
         let mut font_system = FontSystem::new();
         let swash_cache = SwashCache::new();
-        let font_size = font_size.clamp(9.0, 32.0);
-        let line_height = (font_size * line_height_ratio.clamp(1.0, 2.0)).ceil();
-        let cell_width = measure_mono_cell_width(&mut font_system, font_family, font_size, line_height);
+        let base_font_size = font_size.clamp(9.0, 32.0);
+        let line_height_ratio = line_height_ratio.clamp(1.0, 2.0);
+        let scale_factor = 1.0_f32;
+        let phys_font_size = base_font_size * scale_factor;
+        let line_height = (phys_font_size * line_height_ratio).ceil();
+        let cell_width =
+            measure_mono_cell_width(&mut font_system, font_family, phys_font_size, line_height);
 
         Self {
             font_system,
             swash_cache,
-            font_size,
+            base_font_size,
+            line_height_ratio,
+            scale_factor,
+            font_size: phys_font_size,
             line_height,
             cell_width,
             cell_height: line_height,
@@ -54,14 +64,45 @@ impl CosmicRasterizer {
         }
     }
 
-    pub fn compute_grid_size(&self, pixel_width: f32, pixel_height: f32) -> (usize, usize) {
-        let cols = (pixel_width / self.cell_width).floor().max(2.0) as usize;
-        let rows = (pixel_height / self.cell_height).floor().max(2.0) as usize;
+    /// Updates HiDPI scale factor and recomputes physical cell metrics.
+    /// Returns `true` if the scale factor actually changed.
+    pub fn set_scale_factor(&mut self, scale: f32) -> bool {
+        let clamped = scale.clamp(0.5, 4.0);
+        if (self.scale_factor - clamped).abs() < 0.01 {
+            return false;
+        }
+        self.scale_factor = clamped;
+        self.font_size = self.base_font_size * self.scale_factor;
+        self.line_height = (self.font_size * self.line_height_ratio).ceil();
+        self.cell_width = measure_mono_cell_width(
+            &mut self.font_system,
+            &self.font_family,
+            self.font_size,
+            self.line_height,
+        );
+        self.cell_height = self.line_height;
+        true
+    }
+
+    pub fn compute_grid_size(&self, logical_width: f32, logical_height: f32) -> (usize, usize) {
+        let phys_w = (logical_width * self.scale_factor).max(16.0);
+        let phys_h = (logical_height * self.scale_factor).max(16.0);
+        let cols = (phys_w / self.cell_width).floor().max(2.0) as usize;
+        let rows = (phys_h / self.cell_height).floor().max(2.0) as usize;
         (cols, rows)
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn fill_rect(buf: &mut [u8], buf_w: usize, buf_h: usize, x: i32, y: i32, w: i32, h: i32, color: Rgba) {
+    fn fill_rect(
+        buf: &mut [u8],
+        buf_w: usize,
+        buf_h: usize,
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        color: Rgba,
+    ) {
         let x0 = x.max(0) as usize;
         let y0 = y.max(0) as usize;
         let x1 = (x + w).min(buf_w as i32).max(0) as usize;
@@ -96,6 +137,18 @@ impl CosmicRasterizer {
         buf[idx + 2] = ((u16::from(color.b) * a + u16::from(buf[idx + 2]) * inv) / 255) as u8;
         buf[idx + 3] = 255;
     }
+
+    fn blend_subpixel(buf: &mut [u8], idx: usize, color: Rgba, r_cov: u8, g_cov: u8, b_cov: u8) {
+        let blend_ch = |dst: u8, src: u8, cov: u8| -> u8 {
+            let a = u16::from(cov);
+            let inv = 255 - a;
+            ((u16::from(src) * a + u16::from(dst) * inv) / 255) as u8
+        };
+        buf[idx] = blend_ch(buf[idx], color.r, r_cov);
+        buf[idx + 1] = blend_ch(buf[idx + 1], color.g, g_cov);
+        buf[idx + 2] = blend_ch(buf[idx + 2], color.b, b_cov);
+        buf[idx + 3] = 255;
+    }
 }
 
 impl TerminalRenderer for CosmicRasterizer {
@@ -115,7 +168,6 @@ impl TerminalRenderer for CosmicRasterizer {
             self.last_height = height as u32;
         }
 
-        // Clear with terminal background
         for px in self.rgba.as_chunks_mut::<4>().0 {
             px[0] = palette.bg.r;
             px[1] = palette.bg.g;
@@ -138,10 +190,18 @@ impl TerminalRenderer for CosmicRasterizer {
                 if cell.wide_spacer {
                     continue;
                 }
+                let is_cursor = snapshot.cursor_visible
+                    && row == snapshot.cursor_row
+                    && col == snapshot.cursor_col;
+
                 let mut fg = palette.resolve(cell.fg);
                 let mut bg = palette.resolve(cell.bg);
                 if cell.inverse {
                     std::mem::swap(&mut fg, &mut bg);
+                }
+                if is_cursor {
+                    bg = palette.cursor;
+                    fg = palette.bg;
                 }
 
                 let cell_span = if cell.wide { cw * 2 } else { cw };
@@ -190,9 +250,43 @@ impl TerminalRenderer for CosmicRasterizer {
                                         if px < 0 || px >= width as i32 {
                                             continue;
                                         }
-                                        let alpha = image.data[iy * iw + ix];
-                                        let idx = (py as usize * width + px as usize) * 4;
-                                        Self::blend_pixel(&mut self.rgba, idx, fg, alpha);
+                                        let dst_idx = (py as usize * width + px as usize) * 4;
+                                        match image.content {
+                                            SwashContent::Mask => {
+                                                let alpha = image.data[iy * iw + ix];
+                                                Self::blend_pixel(&mut self.rgba, dst_idx, fg, alpha);
+                                            }
+                                            SwashContent::SubpixelMask => {
+                                                let src = (iy * iw + ix) * 4;
+                                                if src + 2 < image.data.len() {
+                                                    Self::blend_subpixel(
+                                                        &mut self.rgba,
+                                                        dst_idx,
+                                                        fg,
+                                                        image.data[src],
+                                                        image.data[src + 1],
+                                                        image.data[src + 2],
+                                                    );
+                                                }
+                                            }
+                                            SwashContent::Color => {
+                                                let src = (iy * iw + ix) * 4;
+                                                if src + 3 < image.data.len() {
+                                                    let c = Rgba::new(
+                                                        image.data[src],
+                                                        image.data[src + 1],
+                                                        image.data[src + 2],
+                                                        255,
+                                                    );
+                                                    Self::blend_pixel(
+                                                        &mut self.rgba,
+                                                        dst_idx,
+                                                        c,
+                                                        image.data[src + 3],
+                                                    );
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -213,21 +307,6 @@ impl TerminalRenderer for CosmicRasterizer {
                     );
                 }
             }
-        }
-
-        if snapshot.cursor_visible {
-            let cx = (snapshot.cursor_col * cw) as i32;
-            let cy = (snapshot.cursor_row * ch) as i32;
-            Self::fill_rect(
-                &mut self.rgba,
-                width,
-                height,
-                cx,
-                cy,
-                cw as i32,
-                ch as i32,
-                palette.cursor,
-            );
         }
 
         RasterizedFrame {
@@ -278,5 +357,18 @@ mod tests {
         let frame = rast.render(&snap, &TerminalPalette::dark());
         assert!(frame.width > 0 && frame.height > 0);
         assert_eq!(frame.rgba.len(), (frame.width * frame.height * 4) as usize);
+    }
+
+    #[test]
+    fn rasterizer_scales_physical_frame_for_hidpi() {
+        let mut emu = TerminalEmulator::new(20, 5, 100);
+        emu.feed_bytes(b"HiDPI");
+        let snap = emu.snapshot();
+        let mut rast = CosmicRasterizer::new("Consolas", 13.0, 1.2);
+        let f1 = rast.render(&snap, &TerminalPalette::dark());
+        assert!(rast.set_scale_factor(2.0));
+        let f2 = rast.render(&snap, &TerminalPalette::dark());
+        assert!(f2.width > f1.width);
+        assert!(f2.height > f1.height);
     }
 }

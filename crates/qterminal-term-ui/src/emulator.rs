@@ -1,3 +1,5 @@
+use std::sync::{Arc, Mutex};
+
 use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::index::{Column, Line, Point};
@@ -25,11 +27,19 @@ impl Dimensions for TermDims {
     }
 }
 
-#[derive(Default)]
-struct NullListener;
+#[derive(Clone, Default)]
+struct QueueListener {
+    pty_writes: Arc<Mutex<Vec<String>>>,
+}
 
-impl EventListener for NullListener {
-    fn send_event(&self, _event: Event) {}
+impl EventListener for QueueListener {
+    fn send_event(&self, event: Event) {
+        if let Event::PtyWrite(text) = event {
+            if let Ok(mut guard) = self.pty_writes.lock() {
+                guard.push(text);
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,7 +67,8 @@ pub struct TerminalSnapshot {
 }
 
 pub struct TerminalEmulator {
-    term: Term<NullListener>,
+    term: Term<QueueListener>,
+    listener: QueueListener,
     processor: Processor,
     cols: usize,
     rows: usize,
@@ -73,13 +84,22 @@ impl TerminalEmulator {
             ..Config::default()
         };
         let dims = TermDims { cols, rows };
-        let term = Term::new(config, &dims, NullListener);
+        let listener = QueueListener::default();
+        let term = Term::new(config, &dims, listener.clone());
         Self {
             term,
+            listener,
             processor: Processor::new(),
             cols,
             rows,
             dirty: true,
+        }
+    }
+
+    pub fn drain_pty_writes(&mut self) -> Vec<String> {
+        match self.listener.pty_writes.lock() {
+            Ok(mut q) if !q.is_empty() => std::mem::take(&mut *q),
+            _ => Vec::new(),
         }
     }
 
@@ -195,5 +215,13 @@ mod tests {
         assert!(snap.cells[7].wide_spacer);
         assert_eq!(snap.cells[40].ch, 'O');
         assert_eq!(snap.cells[41].ch, 'K');
+    }
+
+    #[test]
+    fn dsr_cursor_position_request_emits_pty_write_response() {
+        let mut emu = TerminalEmulator::new(80, 24, 500);
+        emu.feed_bytes(b"\x1b[6n");
+        let writes = emu.drain_pty_writes();
+        assert_eq!(writes, vec!["\x1b[1;1R".to_string()]);
     }
 }

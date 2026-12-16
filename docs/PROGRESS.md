@@ -7,14 +7,13 @@
 
 ## 1. 현재 상태 (Current Status)
 
-* **현재 단계**: **Phase 0~7 Slint 네이티브 리팩토링 전체 완료** (브랜치 `refactor/slint-ui`)
-* **버전**: `0.3.0-dev` (구 Tauri/WebView2 `v0.2.1`은 태그 `v0.2.1-tauri-final` / 브랜치 `legacy/tauri-webview-v0.2.1`에 무손실 동결)
+* **현재 단계**: **v0.3.0 Stage 0~1 복구 완료 (셋업 경로/폴더 단일화 + UI/창/터미널 정상화 재패키징 완료)**
+* **버전**: `0.3.0` (`dist-release\0.3.0v` 덮어쓰기 갱신 완료; 구 Tauri/WebView2 `v0.2.1`은 `v0.2.1-tauri-final` 보존)
 * **기준 커밋**: `8d63fdd` (`chore: freeze Tauri/WebView2 v0.2.1 before Slint refactor`)
 * **최종 Exit Gate**: 통과 (2026-12-16)
-  * `cargo test --workspace --offline --exclude qterminal-infra`: **127 passed** (`qterminal-core` 102 [v0.2.1 JSON 하위호환 포함], `qterminal-protocol` 15, `qterminal-term-ui` 4, `qterminal-pty-daemon` 3, `qterminal-elevated-helper` 2, `qterminal-app` 1)
-  * `cargo test -p qterminal-infra --offline --lib shell_init`: **1 passed**
+  * `cargo test --workspace --offline --exclude qterminal-infra`: **129 passed** (`qterminal-core` 102, `qterminal-protocol` 15, `qterminal-term-ui` 6 [DSR·HiDPI 추가], `qterminal-pty-daemon` 3, `qterminal-elevated-helper` 2, `qterminal-app` 1)
   * `cargo clippy --workspace --all-targets --offline -- -D warnings`: **7개 크레이트 전체 경고 0건**
-  * `cargo build --release --workspace --offline` + `scripts/package-release.ps1`: 성공 (`qterminal.exe` 25.56 MB, `qterminal-pty-daemon.exe` 1.06 MB, `qterminal-elevated-helper.exe` 0.70 MB, Portable ZIP **11.52 MB**)
+  * `cargo build --release --workspace --offline` + `scripts/package-release.ps1 -SkipBuild`: 성공 (`dist-release\0.3.0v\QTerminal-0.3.0-windows-x64-portable.zip` **11.62 MB**, `QTerminal_0.3.0_x64-setup.exe` **8.30 MB**, 설치 경로 `$LOCALAPPDATA\QTerminal`)
 
 ---
 
@@ -33,8 +32,8 @@
 
 ## 3. 다음 착수 작업 (Next Concrete Actions)
 
-1. 사용자 실기 스모크 테스트(`target\release\qterminal.exe` 및 `scripts\measure-nfr.ps1`) 수행.
-2. 실기 피드백 반영(필요 시 `renderer-skia` 비교, 세부 UX 폴리싱) 후 `main` 병합 및 `v0.3.0` 릴리즈 태그 생성.
+1. 사용자 Stage 0~1 실기 확인 (`dist-release\0.3.0v\QTerminal_0.3.0_x64-setup.exe` 또는 `target\release\qterminal.exe`): `$LOCALAPPDATA\QTerminal` 설치 경로, 한글/아이콘 가독성, 타이틀바 드래그·더블클릭 최대화·테두리 리사이즈·창 위치 복원, 4분할 탐색기 + ``Ctrl + ` `` 터미널 동작 확인.
+2. 실기 피드백 반영 후 **Stage 2 (P1 — 탐색기 OS 아이콘·주소창·우클릭·DnD, 터미널 선택 복붙·IME Preedit·쉘 메뉴/UAC·영속 데몬·브로드캐스트, 패널 멀티탭·`session.json`)** 착수.
 
 ---
 

@@ -3550,6 +3550,7 @@ name = "qterminal-app"
 version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
+ "png",
  "qterminal-core",
  "qterminal-infra",
  "qterminal-protocol",

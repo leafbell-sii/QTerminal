@@ -31,12 +31,17 @@ pub struct AppController {
     pub settings_open: bool,
     pub settings: qterminal_protocol::AppSettings,
     pub status_text: String,
+    pub default_shell_profile_id: String,
     next_ws_seq: usize,
     next_tab_seq: usize,
 }
 
 impl AppController {
-    pub fn from_bundle(bundle: Option<&AllConfigBundle>, default_dir: String) -> Self {
+    pub fn from_bundle(
+        bundle: Option<&AllConfigBundle>,
+        default_dir: String,
+        default_shell_profile_id: String,
+    ) -> Self {
         let (settings, keybindings) = match bundle {
             Some(b) => (
                 b.settings.clone(),
@@ -64,6 +69,7 @@ impl AppController {
             settings_open: false,
             settings,
             status_text: ready_text,
+            default_shell_profile_id,
             next_ws_seq: 1,
             next_tab_seq: 1,
         };
@@ -91,7 +97,7 @@ impl AppController {
                 history: vec![path.to_string()],
                 history_index: 0,
                 terminal_session_id: None,
-                shell_profile_id: "auto:pwsh".to_string(),
+                shell_profile_id: self.default_shell_profile_id.clone(),
                 elevated: false,
                 sync_locked: false,
                 keep_alive_on_switch: true,

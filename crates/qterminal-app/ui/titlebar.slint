@@ -1,8 +1,10 @@
 import { Tokens } from "tokens.slint";
 import { WorkspaceTabItem } from "types.slint";
+import { VectorIcon } from "icons.slint";
 
 component TitlebarButton inherits Rectangle {
-    in property <string> label;
+    in property <string> label: "";
+    in property <string> icon-name: "";
     in property <bool> active: false;
     in property <bool> danger: false;
     in property <length> min-w: 28px;
@@ -15,7 +17,15 @@ component TitlebarButton inherits Rectangle {
         ? (danger ? Tokens.status-danger : Tokens.bg-hover)
         : (active ? Tokens.accent-subtle : transparent);
 
-    Text {
+    if icon-name != "" : VectorIcon {
+        icon-name: root.icon-name;
+        icon-color: (ta.has-hover && danger) ? #ffffff : (active ? Tokens.accent-primary : Tokens.text-secondary);
+        icon-size: 13px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    if icon-name == "" : Text {
         text: label;
         color: (ta.has-hover && danger) ? #ffffff : (active ? Tokens.accent-primary : Tokens.text-secondary);
         font-family: Tokens.font-ui;
@@ -46,8 +56,40 @@ export component Titlebar inherits Rectangle {
     callback open-palette();
     callback open-settings();
 
+    property <bool> drag-armed: false;
+    property <length> press-x: 0px;
+    property <length> press-y: 0px;
+
     height: Tokens.titlebar-height;
     background: Tokens.bg-app;
+
+    // Full-bar background drag + double-click maximize layer.
+    // Interactive tabs/buttons sit above this layer and intercept their own clicks.
+    TouchArea {
+        width: 100%;
+        height: 100%;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                root.drag-armed = true;
+                root.press-x = self.mouse-x;
+                root.press-y = self.mouse-y;
+            } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                root.drag-armed = false;
+            }
+        }
+        moved => {
+            if (root.drag-armed && self.pressed) {
+                if (abs(self.mouse-x - root.press-x) > 3px || abs(self.mouse-y - root.press-y) > 3px) {
+                    root.drag-armed = false;
+                    root.drag-window();
+                }
+            }
+        }
+        double-clicked => {
+            root.drag-armed = false;
+            root.toggle-maximize();
+        }
+    }
 
     // Bottom 1px divider
     Rectangle {
@@ -58,43 +100,31 @@ export component Titlebar inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 8px;
+        padding-left: 10px;
         padding-right: 4px;
         spacing: 6px;
-        alignment: space-between;
 
         // Left: Brand + Workspace Tabs
         HorizontalLayout {
             spacing: 4px;
             alignment: start;
 
-            Rectangle {
-                width: 88px;
-                height: parent.height;
-
-                Text {
-                    text: "QTerminal";
-                    color: Tokens.accent-primary;
-                    font-family: Tokens.font-ui;
-                    font-size: Tokens.font-size-ui;
-                    font-weight: 700;
-                    vertical-alignment: center;
-                }
-
-                TouchArea {
-                    pointer-event(ev) => {
-                        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                            root.drag-window();
-                        }
-                    }
-                    double-clicked => { root.toggle-maximize(); }
-                }
+            Text {
+                text: "QTerminal";
+                color: Tokens.accent-primary;
+                font-family: Tokens.font-ui;
+                font-size: Tokens.font-size-ui;
+                font-weight: 700;
+                vertical-alignment: center;
             }
+
+            Rectangle { width: 6px; }
 
             for ws in root.workspaces : Rectangle {
                 height: 24px;
                 y: (parent.height - self.height) / 2;
                 min-width: 68px;
+                max-width: 160px;
                 border-radius: Tokens.radius-sm;
                 background: ws.active ? Tokens.bg-surface : (ws-ta.has-hover ? Tokens.bg-hover : transparent);
                 border-width: ws.active ? 1px : 0px;
@@ -104,11 +134,13 @@ export component Titlebar inherits Rectangle {
                     padding-left: 8px;
                     padding-right: 8px;
                     Text {
+                        min-width: 0px;
                         text: ws.name;
                         color: ws.active ? Tokens.text-primary : Tokens.text-secondary;
                         font-family: Tokens.font-ui;
                         font-size: Tokens.font-size-sm;
                         vertical-alignment: center;
+                        overflow: elide;
                     }
                 }
 
@@ -119,24 +151,16 @@ export component Titlebar inherits Rectangle {
 
             TitlebarButton {
                 y: (parent.height - self.height) / 2;
-                label: "+";
+                icon-name: "plus";
                 min-w: 24px;
                 clicked => { root.new-workspace(); }
             }
         }
 
-        // Center: Draggable Spacer
+        // Center: Flexible spacer (events pass through to the background drag TouchArea)
         Rectangle {
             horizontal-stretch: 1;
-            height: parent.height;
-            TouchArea {
-                pointer-event(ev) => {
-                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
-                        root.drag-window();
-                    }
-                }
-                double-clicked => { root.toggle-maximize(); }
-            }
+            min-width: 16px;
         }
 
         // Right: Layout Quick-Switch + Theme + Window Controls
@@ -175,19 +199,19 @@ export component Titlebar inherits Rectangle {
             }
             TitlebarButton {
                 y: (parent.height - self.height) / 2;
-                label: Tokens.dark-mode ? "☀" : "☾";
+                icon-name: Tokens.dark-mode ? "sun" : "moon";
                 min-w: 28px;
                 clicked => { root.toggle-theme(); }
             }
             TitlebarButton {
                 y: (parent.height - self.height) / 2;
-                label: "⌘";
+                icon-name: "palette";
                 min-w: 28px;
                 clicked => { root.open-palette(); }
             }
             TitlebarButton {
                 y: (parent.height - self.height) / 2;
-                label: "⚙";
+                icon-name: "settings";
                 min-w: 28px;
                 clicked => { root.open-settings(); }
             }
@@ -196,19 +220,19 @@ export component Titlebar inherits Rectangle {
 
             TitlebarButton {
                 y: (parent.height - self.height) / 2;
-                label: "—";
+                icon-name: "minimize";
                 min-w: 32px;
                 clicked => { root.minimize-window(); }
             }
             TitlebarButton {
                 y: (parent.height - self.height) / 2;
-                label: root.is-maximized ? "❐" : "□";
+                icon-name: root.is-maximized ? "restore" : "maximize";
                 min-w: 32px;
                 clicked => { root.toggle-maximize(); }
             }
             TitlebarButton {
                 y: (parent.height - self.height) / 2;
-                label: "✕";
+                icon-name: "close";
                 min-w: 32px;
                 danger: true;
                 clicked => { root.close-window(); }

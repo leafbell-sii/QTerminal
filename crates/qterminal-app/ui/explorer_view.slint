@@ -1,9 +1,10 @@
 import { ListView, ScrollView } from "std-widgets.slint";
 import { Tokens } from "tokens.slint";
 import { FileEntryItem } from "types.slint";
+import { VectorIcon } from "icons.slint";
 
 component ToolIconButton inherits Rectangle {
-    in property <string> label;
+    in property <string> icon-name;
     callback clicked();
 
     width: 24px;
@@ -11,13 +12,12 @@ component ToolIconButton inherits Rectangle {
     border-radius: Tokens.radius-sm;
     background: ta.has-hover ? Tokens.bg-hover : transparent;
 
-    Text {
-        text: label;
-        color: Tokens.text-secondary;
-        font-family: Tokens.font-ui;
-        font-size: Tokens.font-size-xs;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    VectorIcon {
+        icon-name: root.icon-name;
+        icon-color: ta.has-hover ? Tokens.text-primary : Tokens.text-secondary;
+        icon-size: 13px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
     }
 
     ta := TouchArea {
@@ -62,7 +62,6 @@ export component ExplorerView inherits Rectangle {
                 padding-left: 6px;
                 padding-right: 6px;
                 spacing: 4px;
-                alignment: space-between;
 
                 HorizontalLayout {
                     spacing: 2px;
@@ -70,42 +69,47 @@ export component ExplorerView inherits Rectangle {
 
                     ToolIconButton {
                         y: (parent.height - self.height) / 2;
-                        label: "↑";
+                        icon-name: "up";
                         clicked => { root.navigate-up(root.pane-id); }
                     }
                     ToolIconButton {
                         y: (parent.height - self.height) / 2;
-                        label: "↻";
+                        icon-name: "refresh";
                         clicked => { root.refresh-dir(root.pane-id); }
                     }
                     ToolIconButton {
                         y: (parent.height - self.height) / 2;
-                        label: "+";
+                        icon-name: "plus";
                         clicked => { root.new-folder(root.pane-id); }
                     }
                     ToolIconButton {
                         y: (parent.height - self.height) / 2;
-                        label: "C";
+                        icon-name: "copy";
                         clicked => { root.copy-selected(root.pane-id); }
                     }
                     ToolIconButton {
                         y: (parent.height - self.height) / 2;
-                        label: "V";
+                        icon-name: "paste";
                         clicked => { root.paste-into(root.pane-id); }
                     }
                     ToolIconButton {
                         y: (parent.height - self.height) / 2;
-                        label: "⌫";
+                        icon-name: "trash";
                         clicked => { root.delete-selected(root.pane-id); }
                     }
                 }
 
+                Rectangle { horizontal-stretch: 1; min-width: 4px; }
+
                 if root.git-branch != "" : Text {
-                    text: "⎇ " + root.git-branch;
+                    min-width: 0px;
+                    max-width: 140px;
+                    text: "git:" + root.git-branch;
                     color: Tokens.git-renamed;
                     font-family: Tokens.font-mono;
                     font-size: Tokens.font-size-xs;
                     vertical-alignment: center;
+                    overflow: elide;
                 }
             }
         }
@@ -115,6 +119,7 @@ export component ExplorerView inherits Rectangle {
             vertical-stretch: 1;
 
             for item in root.entries : Rectangle {
+                width: parent.width;
                 height: Tokens.file-row-height;
                 background: item.selected
                     ? Tokens.bg-selection
@@ -125,16 +130,20 @@ export component ExplorerView inherits Rectangle {
                     padding-right: 8px;
                     spacing: 6px;
 
-                    Text {
+                    Rectangle {
                         width: 16px;
-                        text: item.is-dir ? "▸" : "·";
-                        color: item.is-dir ? Tokens.accent-primary : Tokens.text-muted;
-                        font-size: Tokens.font-size-sm;
-                        vertical-alignment: center;
+                        VectorIcon {
+                            icon-name: item.is-dir ? "folder" : "file";
+                            icon-color: item.is-dir ? Tokens.accent-primary : Tokens.text-muted;
+                            icon-size: 13px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                        }
                     }
 
                     Text {
                         horizontal-stretch: 1;
+                        min-width: 0px;
                         text: item.name;
                         color: item.name-color;
                         font-family: Tokens.font-ui;
@@ -160,7 +169,7 @@ export component ExplorerView inherits Rectangle {
                     }
 
                     Text {
-                        width: 56px;
+                        width: 58px;
                         text: item.size-text;
                         color: Tokens.text-muted;
                         font-family: Tokens.font-mono;
@@ -188,19 +197,22 @@ export component ExplorerView inherits Rectangle {
                 HorizontalLayout {
                     padding-left: 8px;
                     padding-right: 6px;
-                    alignment: space-between;
+                    spacing: 6px;
 
                     Text {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
                         text: root.preview-title;
                         color: Tokens.accent-primary;
-                        font-family: Tokens.font-mono;
+                        font-family: Tokens.font-ui;
                         font-size: Tokens.font-size-sm;
                         vertical-alignment: center;
+                        overflow: elide;
                     }
 
                     ToolIconButton {
                         y: (parent.height - self.height) / 2;
-                        label: "✕";
+                        icon-name: "close";
                         clicked => { root.close-preview(root.pane-id); }
                     }
                 }
@@ -211,7 +223,7 @@ export component ExplorerView inherits Rectangle {
                 Text {
                     text: root.preview-body;
                     color: Tokens.text-primary;
-                    font-family: Tokens.font-mono;
+                    font-family: Tokens.font-ui;
                     font-size: Tokens.font-size-sm;
                     wrap: word-wrap;
                 }

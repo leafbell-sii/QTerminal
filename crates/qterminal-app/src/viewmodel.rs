@@ -1,6 +1,6 @@
 use qterminal_core::layout::LayoutTemplateId;
 use qterminal_protocol::{LocaleCode, PaneViewModeDto, SplitDirectionDto};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::explorer_controller::ExplorerController;
 use crate::generated::{
@@ -49,6 +49,7 @@ pub fn sync_ui(
     pool: &mut TerminalPool,
     explorer: &mut ExplorerController,
 ) {
+    pool.set_scale_factor(app.window().scale_factor());
     let tokens = app.global::<Tokens>();
     tokens.set_dark_mode(ctrl.dark_mode);
     tokens.set_comfortable(ctrl.comfortable);
@@ -83,7 +84,7 @@ pub fn sync_ui(
             active: ws.id == ctrl.active_workspace_id,
         })
         .collect();
-    app.set_workspaces(ModelRc::new(VecModel::from(ws_items)));
+    sync_vec_model(app.get_workspaces(), ws_items, |m| app.set_workspaces(m));
 
     let Some(ws) = ctrl.active_workspace() else {
         return;
@@ -167,7 +168,7 @@ pub fn sync_ui(
             }
         })
         .collect();
-    app.set_panes(ModelRc::new(VecModel::from(pane_items)));
+    sync_vec_model(app.get_panes(), pane_items, |m| app.set_panes(m));
 
     let splitter_items: Vec<SplitterSlotItem> = computed
         .splitters
@@ -183,7 +184,31 @@ pub fn sync_ui(
             container_size: sp.container_size,
         })
         .collect();
-    app.set_splitters(ModelRc::new(VecModel::from(splitter_items)));
+    sync_vec_model(app.get_splitters(), splitter_items, |m| app.set_splitters(m));
+}
+
+fn sync_vec_model<T: Clone + 'static>(
+    existing: ModelRc<T>,
+    next: Vec<T>,
+    assign: impl FnOnce(ModelRc<T>),
+) {
+    if let Some(vec_model) = existing.as_any().downcast_ref::<VecModel<T>>() {
+        let old_len = vec_model.row_count();
+        let new_len = next.len();
+        let common = old_len.min(new_len);
+        for (idx, item) in next.into_iter().enumerate() {
+            if idx < common {
+                vec_model.set_row_data(idx, item);
+            } else {
+                vec_model.push(item);
+            }
+        }
+        while vec_model.row_count() > new_len {
+            vec_model.remove(vec_model.row_count() - 1);
+        }
+    } else {
+        assign(ModelRc::new(VecModel::from(next)));
+    }
 }
 
 fn build_palette_items(query: &str) -> ModelRc<PaletteEntryItem> {

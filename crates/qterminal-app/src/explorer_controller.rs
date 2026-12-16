@@ -18,7 +18,7 @@ use crate::explorer_format::{
 };
 use crate::generated::FileEntryItem;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct PaneExplorerCache {
     pub dir_path: String,
     pub entries: Vec<FileEntry>,
@@ -27,6 +27,7 @@ pub struct PaneExplorerCache {
     pub selected_path: Option<String>,
     pub preview_title: Option<String>,
     pub preview_body: Option<String>,
+    pub cached_model: Option<(bool, ModelRc<FileEntryItem>)>,
 }
 
 pub struct ExplorerController {
@@ -113,13 +114,17 @@ impl ExplorerController {
                 selected_path,
                 preview_title,
                 preview_body,
+                cached_model: None,
             },
         );
     }
 
     pub fn select_entry(&mut self, pane_id: &str, entry_path: &str) {
         if let Some(cache) = self.panes.get_mut(pane_id) {
-            cache.selected_path = Some(entry_path.to_string());
+            if cache.selected_path.as_deref() != Some(entry_path) {
+                cache.selected_path = Some(entry_path.to_string());
+                cache.cached_model = None;
+            }
         }
     }
 
@@ -282,10 +287,26 @@ impl ExplorerController {
             .unwrap_or_default()
     }
 
-    pub fn build_entry_model(&self, pane_id: &str, dark_mode: bool) -> ModelRc<FileEntryItem> {
-        let Some(cache) = self.panes.get(pane_id) else {
+    pub fn refresh_all_loaded(&mut self, show_hidden: bool) {
+        let targets: Vec<(String, String)> = self
+            .panes
+            .iter()
+            .map(|(id, c)| (id.clone(), c.dir_path.clone()))
+            .collect();
+        for (pane_id, dir_path) in targets {
+            self.refresh_pane(&pane_id, &dir_path, show_hidden);
+        }
+    }
+
+    pub fn build_entry_model(&mut self, pane_id: &str, dark_mode: bool) -> ModelRc<FileEntryItem> {
+        let Some(cache) = self.panes.get_mut(pane_id) else {
             return ModelRc::new(VecModel::default());
         };
+        if let Some((cached_dark, ref model)) = cache.cached_model {
+            if cached_dark == dark_mode {
+                return model.clone();
+            }
+        }
         let default_color = if dark_mode {
             Color::from_rgb_u8(0xe6, 0xed, 0xf3)
         } else {
@@ -327,6 +348,8 @@ impl ExplorerController {
                 }
             })
             .collect();
-        ModelRc::new(VecModel::from(items))
+        let model = ModelRc::new(VecModel::from(items));
+        cache.cached_model = Some((dark_mode, model.clone()));
+        model
     }
 }

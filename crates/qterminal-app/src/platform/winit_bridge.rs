@@ -1,10 +1,13 @@
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use qterminal_core::shortcuts::KeyEventLike;
 use slint::winit_030::winit::event::{ElementState, Ime, WindowEvent};
 use slint::winit_030::winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 use slint::winit_030::{EventResult, WinitWindowAccessor};
+
+use crate::platform::window_state::WindowStateTracker;
 
 #[derive(Debug, Clone)]
 pub enum WinitInputEvent {
@@ -13,23 +16,63 @@ pub enum WinitInputEvent {
         text: Option<String>,
     },
     ImeCommit(String),
+    MaximizedChanged(bool),
 }
 
 #[derive(Debug, Default)]
 struct BridgeState {
     modifiers: ModifiersState,
     is_composing: bool,
+    restored_once: bool,
+    last_maximized: bool,
 }
 
 /// Attaches a winit 0.30 window event hook to capture hardware ScanCodes (`PhysicalKey::Code`),
-/// printable key text, and Korean IME composition/commit (`Ime::Preedit`/`Commit`/`Disabled`).
+/// printable key text, Korean IME composition/commit, and window bounds persistence.
 /// Return `true` from `on_input` when handled to prevent further propagation.
-pub fn attach_winit_input_bridge<F>(window: &slint::Window, on_input: F)
-where
+pub fn attach_winit_input_bridge<F>(
+    window: &slint::Window,
+    tracker: Arc<WindowStateTracker>,
+    on_input: F,
+) where
     F: Fn(WinitInputEvent) -> bool + 'static,
 {
     let state = Rc::new(RefCell::new(BridgeState::default()));
-    window.on_winit_window_event(move |_win, event| {
+    window.on_winit_window_event(move |win, event| {
+        let should_restore = {
+            let mut st = state.borrow_mut();
+            if !st.restored_once {
+                st.restored_once = true;
+                true
+            } else {
+                false
+            }
+        };
+        if should_restore {
+            let mut restored_max = false;
+            let _ = win.with_winit_window(|w| {
+                restored_max = tracker.restore_on_winit_window(w);
+            });
+            state.borrow_mut().last_maximized = restored_max;
+            let _ = on_input(WinitInputEvent::MaximizedChanged(restored_max));
+        }
+        let _ = win.with_winit_window(|w| {
+            tracker.handle_winit_event(w, event);
+        });
+        if matches!(event, WindowEvent::Resized(_) | WindowEvent::Moved(_)) {
+            let mut now_max = None;
+            let _ = win.with_winit_window(|w| {
+                now_max = Some(w.is_maximized());
+            });
+            if let Some(max) = now_max {
+                let mut st = state.borrow_mut();
+                if st.last_maximized != max {
+                    st.last_maximized = max;
+                    drop(st);
+                    let _ = on_input(WinitInputEvent::MaximizedChanged(max));
+                }
+            }
+        }
         let mut st = state.borrow_mut();
         match event {
             WindowEvent::ModifiersChanged(mods) => {
@@ -107,6 +150,12 @@ pub fn toggle_window_maximize(window: &slint::Window) -> bool {
 pub fn minimize_window(window: &slint::Window) {
     let _ = window.with_winit_window(|w| {
         w.set_minimized(true);
+    });
+}
+
+pub fn flush_window_state(window: &slint::Window, tracker: &WindowStateTracker) {
+    let _ = window.with_winit_window(|w| {
+        tracker.flush_sync(w);
     });
 }
 

@@ -10,6 +10,8 @@ export { Tokens, FileEntryItem, PaneSlotItem, SplitterSlotItem, WorkspaceTabItem
 export component AppWindow inherits Window {
     title: "QTerminal";
     no-frame: true;
+    resize-border-width: root.is-maximized ? 0px : 6px;
+    default-font-family: Tokens.font-ui;
     preferred-width: 1440px;
     preferred-height: 900px;
     min-width: 640px;
@@ -127,18 +129,21 @@ export component AppWindow inherits Window {
             HorizontalLayout {
                 padding-left: 8px;
                 padding-right: 8px;
-                alignment: space-between;
+                spacing: 8px;
 
                 Text {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
                     text: root.status-text;
                     color: Tokens.text-secondary;
                     font-family: Tokens.font-ui;
                     font-size: Tokens.font-size-xs;
                     vertical-alignment: center;
+                    overflow: elide;
                 }
 
                 Text {
-                    text: "QTerminal v0.3.0 · Pure Rust + Slint";
+                    text: "QTerminal v0.3.0 | Pure Rust + Slint";
                     color: Tokens.text-muted;
                     font-family: Tokens.font-mono;
                     font-size: Tokens.font-size-xs;

@@ -1,5 +1,6 @@
 import { AboutSlint, ListView } from "std-widgets.slint";
 import { Tokens } from "tokens.slint";
+import { VectorIcon } from "icons.slint";
 
 export struct ShortcutRowItem {
     id: string,
@@ -99,8 +100,10 @@ export component SettingsModal inherits Rectangle {
 
             // Header
             HorizontalLayout {
-                alignment: space-between;
+                spacing: 8px;
                 Text {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
                     text: "설정 (Settings)";
                     color: Tokens.text-primary;
                     font-family: Tokens.font-ui;
@@ -113,11 +116,12 @@ export component SettingsModal inherits Rectangle {
                     height: 26px;
                     border-radius: Tokens.radius-sm;
                     background: close-ta.has-hover ? Tokens.status-danger : transparent;
-                    Text {
-                        text: "✕";
-                        color: close-ta.has-hover ? #ffffff : Tokens.text-secondary;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+                    VectorIcon {
+                        icon-name: "close";
+                        icon-color: close-ta.has-hover ? #ffffff : Tokens.text-secondary;
+                        icon-size: 13px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
                     }
                     close-ta := TouchArea {
                         clicked => { root.close(); }
@@ -144,28 +148,28 @@ export component SettingsModal inherits Rectangle {
 
                 HorizontalLayout {
                     spacing: 12px;
-                    Text { width: 120px; text: "테마"; color: Tokens.text-secondary; vertical-alignment: center; }
+                    Text { width: 120px; text: "테마"; font-family: Tokens.font-ui; color: Tokens.text-secondary; vertical-alignment: center; }
                     SettingToggleButton { label: "Dark"; active: root.dark-mode; clicked => { root.set-dark-mode(true); } }
                     SettingToggleButton { label: "Light"; active: !root.dark-mode; clicked => { root.set-dark-mode(false); } }
                 }
 
                 HorizontalLayout {
                     spacing: 12px;
-                    Text { width: 120px; text: "UI 밀도"; color: Tokens.text-secondary; vertical-alignment: center; }
+                    Text { width: 120px; text: "UI 밀도"; font-family: Tokens.font-ui; color: Tokens.text-secondary; vertical-alignment: center; }
                     SettingToggleButton { label: "Compact"; active: !root.comfortable; clicked => { root.set-comfortable(false); } }
                     SettingToggleButton { label: "Comfortable"; active: root.comfortable; clicked => { root.set-comfortable(true); } }
                 }
 
                 HorizontalLayout {
                     spacing: 12px;
-                    Text { width: 120px; text: "언어"; color: Tokens.text-secondary; vertical-alignment: center; }
+                    Text { width: 120px; text: "언어"; font-family: Tokens.font-ui; color: Tokens.text-secondary; vertical-alignment: center; }
                     SettingToggleButton { label: "한국어"; active: root.is-korean; clicked => { root.set-korean(true); } }
                     SettingToggleButton { label: "English"; active: !root.is-korean; clicked => { root.set-korean(false); } }
                 }
 
                 HorizontalLayout {
                     spacing: 12px;
-                    Text { width: 120px; text: "숨김 파일"; color: Tokens.text-secondary; vertical-alignment: center; }
+                    Text { width: 120px; text: "숨김 파일"; font-family: Tokens.font-ui; color: Tokens.text-secondary; vertical-alignment: center; }
                     SettingToggleButton {
                         label: root.show-hidden ? "표시 (On)" : "숨김 (Off)";
                         active: root.show-hidden;
@@ -182,19 +186,23 @@ export component SettingsModal inherits Rectangle {
                     HorizontalLayout {
                         padding-left: 6px;
                         padding-right: 6px;
-                        alignment: space-between;
+                        spacing: 8px;
                         Text {
+                            horizontal-stretch: 1;
+                            min-width: 0px;
                             text: row.id;
                             color: Tokens.text-primary;
                             font-family: Tokens.font-mono;
                             font-size: Tokens.font-size-sm;
                             vertical-alignment: center;
+                            overflow: elide;
                         }
                         HorizontalLayout {
                             spacing: 10px;
                             Text {
                                 text: row.context;
                                 color: Tokens.text-muted;
+                                font-family: Tokens.font-ui;
                                 font-size: Tokens.font-size-xs;
                                 vertical-alignment: center;
                             }
@@ -217,7 +225,7 @@ export component SettingsModal inherits Rectangle {
                 alignment: center;
 
                 Text {
-                    text: "QTerminal v0.3.0-dev";
+                    text: "QTerminal v0.3.0";
                     color: Tokens.text-primary;
                     font-size: 16px;
                     font-weight: 700;

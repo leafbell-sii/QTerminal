@@ -29,6 +29,7 @@ export component SplitWorkspace inherits Rectangle {
     background: Tokens.bg-app;
     clip: true;
 
+    init => { root.viewport-resized(self.width, self.height); }
     changed width => { root.viewport-resized(self.width, self.height); }
     changed height => { root.viewport-resized(self.width, self.height); }
 

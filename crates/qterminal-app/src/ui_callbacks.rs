@@ -1,15 +1,17 @@
 use std::rc::Rc;
+use std::sync::Arc;
 
 use qterminal_core::commands::CommandInvocation;
 use slint::ComponentHandle;
 
 use crate::explorer_callbacks::{refresh_all, SharedCtrl, SharedExplorer, SharedPool};
 use crate::generated::AppWindow;
+use crate::platform::window_state::WindowStateTracker;
 use crate::platform::winit_bridge;
 use crate::state::AppController;
 use crate::viewmodel::parse_template;
 
-pub fn bind_window_callbacks(app: &AppWindow) {
+pub fn bind_window_callbacks(app: &AppWindow, tracker: Arc<WindowStateTracker>) {
     let weak = app.as_weak();
     app.on_drag_window(move || {
         if let Some(a) = weak.upgrade() {
@@ -32,6 +34,7 @@ pub fn bind_window_callbacks(app: &AppWindow) {
     let weak = app.as_weak();
     app.on_close_window(move || {
         if let Some(a) = weak.upgrade() {
+            winit_bridge::flush_window_state(a.window(), &tracker);
             let _ = a.hide();
         }
     });

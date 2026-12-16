@@ -41,8 +41,9 @@ pub fn bind_explorer_callbacks(
     app.on_explorer_up(move |pane_id| {
         let cur = c.borrow().pane_path(pane_id.as_str());
         if let Some(parent) = cur.as_deref().and_then(ExplorerController::navigate_up) {
+            let show_hidden = c.borrow().show_hidden;
             let (sid, locked) = c.borrow_mut().navigate_pane(pane_id.as_str(), parent.clone());
-            e.borrow_mut().refresh_pane(pane_id.as_str(), &parent, false);
+            e.borrow_mut().refresh_pane(pane_id.as_str(), &parent, show_hidden);
             if let (Some(sid), false) = (sid, locked) {
                 p.borrow().sync_cd(&sid, &parent);
             }
@@ -60,7 +61,8 @@ pub fn bind_explorer_callbacks(
     );
     app.on_explorer_refresh(move |pane_id| {
         if let Some(path) = c.borrow().pane_path(pane_id.as_str()) {
-            e.borrow_mut().refresh_pane(pane_id.as_str(), &path, false);
+            let show_hidden = c.borrow().show_hidden;
+            e.borrow_mut().refresh_pane(pane_id.as_str(), &path, show_hidden);
             if let Some(a) = weak.upgrade() {
                 refresh_all(&a, &c, &p, &e);
             }
@@ -75,9 +77,10 @@ pub fn bind_explorer_callbacks(
     );
     app.on_explorer_new_folder(move |pane_id| {
         if let Some(path) = c.borrow().pane_path(pane_id.as_str()) {
+            let show_hidden = c.borrow().show_hidden;
             let msg = e
                 .borrow_mut()
-                .create_new_folder(pane_id.as_str(), &path, false);
+                .create_new_folder(pane_id.as_str(), &path, show_hidden);
             c.borrow_mut().status_text = match msg {
                 Ok(s) | Err(s) => s,
             };
@@ -111,7 +114,8 @@ pub fn bind_explorer_callbacks(
     );
     app.on_explorer_paste(move |pane_id| {
         if let Some(path) = c.borrow().pane_path(pane_id.as_str()) {
-            let msg = e.borrow_mut().paste_into(pane_id.as_str(), &path, false);
+            let show_hidden = c.borrow().show_hidden;
+            let msg = e.borrow_mut().paste_into(pane_id.as_str(), &path, show_hidden);
             c.borrow_mut().status_text = match msg {
                 Ok(s) | Err(s) => s,
             };
@@ -129,7 +133,8 @@ pub fn bind_explorer_callbacks(
     );
     app.on_explorer_delete(move |pane_id| {
         if let Some(path) = c.borrow().pane_path(pane_id.as_str()) {
-            let msg = e.borrow_mut().delete_selected(pane_id.as_str(), &path, false);
+            let show_hidden = c.borrow().show_hidden;
+            let msg = e.borrow_mut().delete_selected(pane_id.as_str(), &path, show_hidden);
             c.borrow_mut().status_text = match msg {
                 Ok(s) | Err(s) => s,
             };
@@ -164,8 +169,9 @@ pub fn bind_explorer_callbacks(
             .borrow_mut()
             .open_entry(pane_id.as_str(), entry_path.as_str());
         if let Some(dir) = next_dir {
+            let show_hidden = c.borrow().show_hidden;
             let (sid, locked) = c.borrow_mut().navigate_pane(pane_id.as_str(), dir.clone());
-            e.borrow_mut().refresh_pane(pane_id.as_str(), &dir, false);
+            e.borrow_mut().refresh_pane(pane_id.as_str(), &dir, show_hidden);
             if let (Some(sid), false) = (sid, locked) {
                 p.borrow().sync_cd(&sid, &dir);
             }
