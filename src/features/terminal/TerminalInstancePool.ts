@@ -18,6 +18,9 @@ interface PooledTerminalEntry {
   webglAddon: WebglAddon | null;
   dataDisposable: IDisposable | null;
   resizeDisposable: IDisposable | null;
+  onResizeCallback: ((cols: number, rows: number) => void) | null;
+  lastSentSize: { cols: number; rows: number } | null;
+  savedScroll: { wasAtBottom: boolean; viewportY: number } | null;
   pendingChunks: Uint8Array[];
   suppressNativePasteUntil: number;
   removePasteGuard: () => void;
@@ -126,6 +129,9 @@ export class TerminalInstancePool {
       webglAddon: null,
       dataDisposable: null,
       resizeDisposable: null,
+      onResizeCallback: null,
+      lastSentSize: null,
+      savedScroll: null,
       pendingChunks: [],
       suppressNativePasteUntil: 0,
       removePasteGuard: () => {},
@@ -147,15 +153,24 @@ export class TerminalInstancePool {
     return entry;
   }
 
+  /** Records the initial PTY dimensions used at spawn so identical sizes are not re-sent. */
+  recordInitialSize(sessionId: string, cols: number, rows: number): void {
+    const entry = this.ensure(sessionId);
+    if (cols > 0 && rows > 0 && entry.lastSentSize === null) {
+      entry.lastSentSize = { cols, rows };
+    }
+  }
+
   mount(sessionId: string, container: HTMLElement, callbacks: TerminalMountCallbacks): void {
     const entry = this.ensure(sessionId);
 
     // Rebind callbacks
     entry.dataDisposable?.dispose();
     entry.resizeDisposable?.dispose();
+    entry.onResizeCallback = callbacks.onResize;
     entry.dataDisposable = entry.terminal.onData(callbacks.onData);
     entry.resizeDisposable = entry.terminal.onResize(({ cols, rows }) => {
-      callbacks.onResize(cols, rows);
+      this.emitResizeIfChanged(entry, cols, rows);
     });
 
     if (entry.mountedContainer !== container) {
@@ -176,11 +191,38 @@ export class TerminalInstancePool {
 
     this.tryAttachWebgl(entry);
     this.fit(sessionId);
+
+    if (entry.savedScroll) {
+      const snapshot = entry.savedScroll;
+      entry.savedScroll = null;
+      const restoreScroll = () => {
+        if (!entry.opened || !entry.mountedContainer) return;
+        if (snapshot.wasAtBottom) {
+          entry.terminal.scrollToBottom();
+        } else {
+          entry.terminal.scrollToLine(snapshot.viewportY);
+        }
+      };
+      restoreScroll();
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(restoreScroll);
+      }
+    }
   }
 
   detach(sessionId: string): void {
     const entry = this.entries.get(sessionId);
     if (!entry) return;
+
+    if (entry.opened) {
+      const activeBuf = entry.terminal.buffer?.active;
+      if (activeBuf) {
+        entry.savedScroll = {
+          wasAtBottom: activeBuf.viewportY >= activeBuf.baseY,
+          viewportY: activeBuf.viewportY,
+        };
+      }
+    }
 
     this.disposeWebgl(entry);
 
@@ -188,6 +230,7 @@ export class TerminalInstancePool {
     entry.dataDisposable = null;
     entry.resizeDisposable?.dispose();
     entry.resizeDisposable = null;
+    entry.onResizeCallback = null;
 
     if (entry.hostEl.parentElement) {
       entry.hostEl.parentElement.removeChild(entry.hostEl);
@@ -220,9 +263,25 @@ export class TerminalInstancePool {
     if (!entry || !entry.opened || !entry.mountedContainer) {
       return null;
     }
+    if (entry.mountedContainer.clientWidth === 0 || entry.mountedContainer.clientHeight === 0) {
+      return null;
+    }
     try {
-      entry.fitAddon.fit();
-      return { cols: entry.terminal.cols, rows: entry.terminal.rows };
+      const proposed =
+        typeof entry.fitAddon.proposeDimensions === 'function'
+          ? entry.fitAddon.proposeDimensions()
+          : undefined;
+      if (
+        !proposed ||
+        proposed.cols !== entry.terminal.cols ||
+        proposed.rows !== entry.terminal.rows
+      ) {
+        entry.fitAddon.fit();
+      }
+      const cols = entry.terminal.cols;
+      const rows = entry.terminal.rows;
+      this.emitResizeIfChanged(entry, cols, rows);
+      return { cols, rows };
     } catch {
       return null;
     }
@@ -230,9 +289,14 @@ export class TerminalInstancePool {
 
   focus(sessionId: string): void {
     const entry = this.entries.get(sessionId);
-    if (entry && entry.opened) {
-      entry.terminal.focus();
+    if (!entry || !entry.opened) {
+      return;
     }
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && entry.hostEl.contains(active)) {
+      return;
+    }
+    entry.terminal.focus();
   }
 
   copySelection(sessionId: string): boolean {
@@ -278,6 +342,21 @@ export class TerminalInstancePool {
 
   activeWebglCount(): number {
     return this.webglBudget.activeCount();
+  }
+
+  private emitResizeIfChanged(entry: PooledTerminalEntry, cols: number, rows: number): void {
+    if (cols <= 0 || rows <= 0) {
+      return;
+    }
+    if (
+      entry.lastSentSize &&
+      entry.lastSentSize.cols === cols &&
+      entry.lastSentSize.rows === rows
+    ) {
+      return;
+    }
+    entry.lastSentSize = { cols, rows };
+    entry.onResizeCallback?.(cols, rows);
   }
 
   private tryAttachWebgl(entry: PooledTerminalEntry): void {

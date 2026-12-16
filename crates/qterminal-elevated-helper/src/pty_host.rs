@@ -21,6 +21,7 @@ struct HostedSession {
     master: Mutex<Option<Box<dyn MasterPty + Send>>>,
     writer: Mutex<Box<dyn Write + Send>>,
     killer: Mutex<Box<dyn portable_pty::ChildKiller + Send + Sync>>,
+    last_size: Mutex<(u16, u16)>,
 }
 
 pub struct ElevatedPtyHost {
@@ -91,6 +92,7 @@ impl ElevatedPtyHost {
             master: Mutex::new(Some(pair.master)),
             writer: Mutex::new(writer),
             killer: Mutex::new(killer),
+            last_size: Mutex::new((spec.cols.max(1), spec.rows.max(1))),
         });
 
         if let Ok(mut guard) = self.sessions.lock() {
@@ -125,11 +127,18 @@ impl ElevatedPtyHost {
             .ok()
             .and_then(|g| g.get(&session_id).cloned());
         if let Some(session) = session {
+            let next_size = (cols.max(1), rows.max(1));
+            if let Ok(mut last) = session.last_size.lock() {
+                if *last == next_size {
+                    return;
+                }
+                *last = next_size;
+            }
             if let Ok(guard) = session.master.lock() {
                 if let Some(master) = guard.as_ref() {
                     let _ = master.resize(PtySize {
-                        rows: rows.max(1),
-                        cols: cols.max(1),
+                        rows: next_size.1,
+                        cols: next_size.0,
                         pixel_width: 0,
                         pixel_height: 0,
                     });

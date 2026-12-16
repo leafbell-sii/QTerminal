@@ -1,5 +1,6 @@
 import type { FileEntry } from '@/contracts/generated';
 import { sortFileEntries } from './naturalSort';
+import { getPinnedNameSetForDir, type PinnedItemsByDir } from './pinnedItems';
 import type { SortField, SortOrder } from './types';
 
 export interface TreeRow {
@@ -8,6 +9,7 @@ export interface TreeRow {
   parentPath: string;
   isExpanded: boolean;
   isLoading: boolean;
+  isPinned: boolean;
 }
 
 export interface BuildTreeRowsParams {
@@ -20,6 +22,8 @@ export interface BuildTreeRowsParams {
   sortOrder: SortOrder;
   foldersFirst: boolean;
   filterQuery: string;
+  pinnedItemsByDir?: PinnedItemsByDir;
+  prioritizePinned?: boolean;
 }
 
 export function normalizeWinPathKey(path: string): string {
@@ -37,6 +41,8 @@ export function buildFlattenedTreeRows(params: BuildTreeRowsParams): TreeRow[] {
     sortOrder,
     foldersFirst,
     filterQuery,
+    pinnedItemsByDir,
+    prioritizePinned = true,
   } = params;
 
   const q = filterQuery.trim().toLowerCase();
@@ -48,13 +54,18 @@ export function buildFlattenedTreeRows(params: BuildTreeRowsParams): TreeRow[] {
     parentPath: string,
     depth: number,
   ): boolean => {
-    const sorted = sortFileEntries(entries, sortField, sortOrder, foldersFirst);
+    const pinnedNames = getPinnedNameSetForDir(pinnedItemsByDir, parentPath);
+    const sorted = sortFileEntries(entries, sortField, sortOrder, foldersFirst, {
+      pinnedNames,
+      prioritizePinned,
+    });
     let anyMatchInSubtree = false;
 
     for (const entry of sorted) {
       const isDir = entry.kind === 'directory';
       const isExpanded = isDir && expandedPaths.has(entry.path);
       const isLoading = isDir && loadingPaths.has(entry.path);
+      const isPinned = pinnedNames.has(entry.name.toLowerCase());
       const selfMatches = !q || entry.name.toLowerCase().includes(q);
 
       const insertIndex = rows.length;
@@ -64,6 +75,7 @@ export function buildFlattenedTreeRows(params: BuildTreeRowsParams): TreeRow[] {
         parentPath,
         isExpanded,
         isLoading,
+        isPinned,
       });
 
       let childMatched = false;

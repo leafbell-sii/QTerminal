@@ -8,17 +8,27 @@ import type { AppHealthDto } from '@/contracts/generated';
 import { dispatchCommand } from '@/domain/commands';
 import { isValidExplorerDropTarget, resolveExplorerDropOperation } from '@/domain/explorer';
 import {
-  buildPresetFromWorkspace,
   dtoToLayout,
   dtoToPanes,
-  slugifyPresetId,
 } from '@/domain/presets';
 import { applyKeybindingOverrides, DEFAULT_KEYBINDINGS } from '@/domain/shortcuts';
 import { formatBuildMode } from '@/domain/system/health';
-import { resolveBroadcastTargets } from '@/domain/terminal';
+import {
+  findWorkspaceLocationForSession,
+  formatTerminalNotificationText,
+  isSessionCurrentlyVisibleAndFocused,
+  resolveBroadcastTargets,
+  shouldEmitTerminalNotification,
+} from '@/domain/terminal';
+import {
+  findTabAcrossWorkspaces,
+  reconcilePersistedSessionsAcrossWorkspaces,
+} from '@/domain/workspace';
 import { DragGhostOverlay, ExplorerPane } from '@/features/explorer';
 import { LayoutPickerDropdown, SplitTreeRenderer } from '@/features/layout';
+import { SessionListPane } from '@/features/sessions';
 import { ShellMenuPopover, TerminalPane, terminalPool } from '@/features/terminal';
+import { AppTitleBar } from '@/features/workspace';
 import { BackendProvider } from '@/shared/backend/BackendContext';
 import { createTranslator } from '@/shared/i18n';
 import { useExplorerStore } from '@/stores/explorerStore';
@@ -41,20 +51,22 @@ export function App({ backend = tauriBackend }: AppProps) {
   const keybindings = useSettingsStore((state) => state.keybindings);
   const fileColors = useSettingsStore((state) => state.fileColors);
   const isPortable = useSettingsStore((state) => state.isPortable);
-  const toggleLocale = useSettingsStore((state) => state.toggleLocale);
-  const toggleTheme = useSettingsStore((state) => state.toggleTheme);
 
   const presets = usePresetStore((state) => state.presets);
-  const activePresetId = usePresetStore((state) => state.activePresetId);
   const openModal = useUiStore((state) => state.openModal);
 
+  const workspaces = useLayoutStore((state) => state.workspaces);
+  const activeWorkspaceId = useLayoutStore((state) => state.activeWorkspaceId);
   const root = useLayoutStore((state) => state.root);
-  const activeTemplate = useLayoutStore((state) => state.activeTemplate);
   const broadcastEnabled = useLayoutStore((state) => state.broadcastEnabled);
   const zoomedPaneId = useLayoutStore((state) => state.zoomedPaneId);
   const panes = useLayoutStore((state) => state.panes);
+  const broadcastExcludedPaneIds = useLayoutStore((state) => state.broadcastExcludedPaneIds);
+  const activePresetId = useLayoutStore((state) => state.activePresetId);
   const terminalSessions = useTerminalStore((state) => state.sessions);
-  const broadcastExcludedPaneIds = useTerminalStore((state) => state.broadcastExcludedPaneIds);
+  const activeToast = useTerminalStore((state) => state.activeToast);
+  const preventSleepSessionIds = useTerminalStore((state) => state.preventSleepSessionIds);
+  const focusedPaneId = useLayoutStore((state) => state.focusedPaneId);
   const noticeBanner = useUiStore((state) => state.noticeBanner);
   const setNoticeBanner = useUiStore((state) => state.setNoticeBanner);
 
@@ -63,17 +75,33 @@ export function App({ backend = tauriBackend }: AppProps) {
 
   const t = useMemo(() => createTranslator(locale), [locale]);
 
-  const terminalCount = useMemo(() => {
+  const { terminalCount, detachedCount } = useMemo(() => {
+    const trackedList = Object.values(terminalSessions);
+    if (trackedList.length > 0) {
+      let running = 0;
+      let detached = 0;
+      for (const s of trackedList) {
+        if (s.status === 'running') {
+          running += 1;
+        }
+        if (findTabAcrossWorkspaces(workspaces, s.sessionId) === null) {
+          detached += 1;
+        }
+      }
+      return { terminalCount: running, detachedCount: detached };
+    }
     let count = 0;
-    for (const pane of Object.values(panes)) {
-      for (const tab of pane.tabs) {
-        if (tab.terminalSessionId !== null) {
-          count += 1;
+    for (const ws of workspaces) {
+      for (const pane of Object.values(ws.panes)) {
+        for (const tab of pane.tabs) {
+          if (tab.terminalSessionId !== null) {
+            count += 1;
+          }
         }
       }
     }
-    return count;
-  }, [panes]);
+    return { terminalCount: count, detachedCount: 0 };
+  }, [terminalSessions, workspaces]);
 
   const broadcastTargetCount = useMemo(() => {
     const exitedIds = new Set(
@@ -100,10 +128,33 @@ export function App({ backend = tauriBackend }: AppProps) {
   }, [theme, density, locale, settings.font]);
 
   useEffect(() => {
-    useExplorerStore.getState().setColorRules(fileColors.rules);
-    useExplorerStore.getState().setEnableFileColorCoding(settings.explorer.enableFileColorCoding);
-    useExplorerStore.getState().setFavorites(settings.explorer.favorites);
-  }, [fileColors.rules, settings.explorer.enableFileColorCoding, settings.explorer.favorites]);
+    const explorer = useExplorerStore.getState();
+    explorer.setColorRules(fileColors.rules);
+    explorer.setEnableFileColorCoding(settings.explorer.enableFileColorCoding);
+    explorer.setFavorites(settings.explorer.favorites);
+    explorer.setPrioritizePinnedItems(settings.explorer.prioritizePinnedItems ?? true);
+    explorer.setPinnedItemsByDir(settings.explorer.pinnedItemsByDir ?? {});
+    explorer.setDefaultSort(
+      settings.explorer.defaultSortField ?? 'name',
+      settings.explorer.defaultSortOrder ?? 'asc',
+    );
+    explorer.setFoldersFirst(settings.explorer.foldersFirst ?? true);
+    explorer.setSortByDir(settings.explorer.sortByDir ?? {});
+    explorer.setDefaultViewMode(settings.explorer.defaultViewMode ?? 'details');
+    explorer.setViewModeByDir(settings.explorer.viewModeByDir ?? {});
+  }, [
+    fileColors.rules,
+    settings.explorer.defaultSortField,
+    settings.explorer.defaultSortOrder,
+    settings.explorer.defaultViewMode,
+    settings.explorer.enableFileColorCoding,
+    settings.explorer.favorites,
+    settings.explorer.foldersFirst,
+    settings.explorer.pinnedItemsByDir,
+    settings.explorer.prioritizePinnedItems,
+    settings.explorer.sortByDir,
+    settings.explorer.viewModeByDir,
+  ]);
 
   const effectiveBindings = useMemo(
     () => applyKeybindingOverrides(DEFAULT_KEYBINDINGS, keybindings.overrides),
@@ -152,9 +203,90 @@ export function App({ backend = tauriBackend }: AppProps) {
       onPasteTerminal: (sessionId) => {
         void terminalPool.pasteFromClipboard(sessionId);
       },
+      onTogglePreventSleep: (sessionId) => {
+        const currentIds = useTerminalStore.getState().preventSleepSessionIds;
+        const nextEnabled = !currentIds.includes(sessionId);
+        if (backend.systemSetSessionPreventSleep) {
+          void backend
+            .systemSetSessionPreventSleep(sessionId, nextEnabled)
+            .then((dto) => {
+              useTerminalStore.getState().setPreventSleepSessionIds(dto.sessionIds);
+            })
+            .catch(() => {});
+        } else {
+          const next = nextEnabled
+            ? [...currentIds, sessionId]
+            : currentIds.filter((id) => id !== sessionId);
+          useTerminalStore.getState().setPreventSleepSessionIds(next);
+        }
+      },
+      onPopoutToWindowsTerminal: (sessionId) => {
+        if (!backend.terminalPopoutWt) return;
+        const termState = useTerminalStore.getState();
+        const sessionMeta = termState.sessions[sessionId];
+        const layout = useLayoutStore.getState();
+        const bound = findTabAcrossWorkspaces(layout.workspaces, sessionId);
+        const boundTab = bound
+          ? layout.workspaces
+              .find((w) => w.id === bound.workspaceId)
+              ?.panes[bound.paneId]?.tabs.find((item) => item.id === bound.tabId)
+          : undefined;
+        const title =
+          boundTab?.customTitle?.trim() || sessionMeta?.title?.trim() || 'Terminal';
+
+        void backend
+          .terminalPopoutWt(sessionId, title)
+          .then(() => {
+            terminalPool.destroy(sessionId);
+            useTerminalStore.getState().markSubscribed(sessionId, false);
+            if (bound) {
+              useLayoutStore
+                .getState()
+                .clearTabTerminalSession(
+                  bound.paneId,
+                  bound.tabId,
+                  boundTab?.activeView === 'terminal',
+                  bound.workspaceId,
+                );
+            }
+            useUiStore.getState().setNoticeBanner({
+              kind: 'info',
+              message: t('terminal.popoutWtSuccess'),
+            });
+          })
+          .catch((err) => {
+            const detail =
+              err && typeof err === 'object' && 'detail' in err
+                ? String((err as { detail?: string }).detail ?? err)
+                : String(err);
+            useUiStore.getState().setNoticeBanner({
+              kind: 'error',
+              message: `${t('terminal.popoutWtFailed')} (${detail})`,
+            });
+          });
+      },
     });
     return unregisterCommands;
-  }, [backend]);
+  }, [backend, t]);
+
+  // Clear unread completion notification when the user focuses that terminal tab.
+  useEffect(() => {
+    const activePane = panes[focusedPaneId];
+    const activeTab = getActiveTab(activePane);
+    if (activeTab?.activeView === 'terminal' && activeTab.terminalSessionId) {
+      useTerminalStore.getState().clearSessionNotification(activeTab.terminalSessionId);
+    }
+  }, [activeWorkspaceId, focusedPaneId, panes]);
+
+  // Auto-dismiss in-app terminal notification toast after 5 seconds.
+  useEffect(() => {
+    if (!activeToast) return;
+    const toastId = activeToast.id;
+    const timer = window.setTimeout(() => {
+      useTerminalStore.getState().dismissToast(toastId);
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [activeToast]);
 
   // Listen for elevated helper disconnection and external Windows Explorer Drag & Drop.
   useEffect(() => {
@@ -190,6 +322,130 @@ export function App({ backend = tauriBackend }: AppProps) {
       .catch(() => {});
 
     void backend
+      .onTerminalSessionsChanged((evt) => {
+        if (!active) return;
+        useTerminalStore.getState().syncFromBackendSessions(evt.sessions);
+      })
+      .then((unsub) => {
+        if (active) unlisteners.push(unsub);
+        else unsub();
+      })
+      .catch(() => {});
+
+    void backend
+      .onWindowConfirmCloseElevated(() => {
+        if (!active) return;
+        useUiStore.getState().openModal('confirm_close_elevated');
+      })
+      .then((unsub) => {
+        if (active) unlisteners.push(unsub);
+        else unsub();
+      })
+      .catch(() => {});
+
+    const focusTerminalSession = (sessionId: string) => {
+      const layout = useLayoutStore.getState();
+      const loc = findWorkspaceLocationForSession(layout.workspaces, sessionId);
+      if (loc) {
+        layout.setPaneKind('normal', loc.paneId, loc.workspaceId);
+        layout.selectTab(loc.paneId, loc.tabId, loc.workspaceId);
+        const ws = useLayoutStore
+          .getState()
+          .workspaces.find((w) => w.id === loc.workspaceId);
+        const tab = ws?.panes[loc.paneId]?.tabs.find((item) => item.id === loc.tabId);
+        if (tab && tab.activeView !== 'terminal') {
+          useLayoutStore.getState().togglePaneMode(loc.paneId);
+        }
+        useTerminalStore.getState().clearSessionNotification(sessionId);
+        terminalPool.focus(sessionId);
+      } else {
+        useUiStore.getState().openModal('background_terminals');
+      }
+    };
+
+    if (backend.onTerminalNotification) {
+      void backend
+        .onTerminalNotification((evt) => {
+          if (!active) return;
+          const currentSettings = useSettingsStore.getState().settings;
+          if (!shouldEmitTerminalNotification(evt, currentSettings.terminal)) {
+            return;
+          }
+          const layout = useLayoutStore.getState();
+          const windowFocused = document.hasFocus();
+          if (
+            isSessionCurrentlyVisibleAndFocused({
+              sessionId: evt.sessionId,
+              windowFocused,
+              activeWorkspaceId: layout.activeWorkspaceId,
+              focusedPaneId: layout.focusedPaneId,
+              workspaces: layout.workspaces,
+            })
+          ) {
+            return;
+          }
+          const copy = formatTerminalNotificationText(evt, currentSettings.locale);
+          useTerminalStore.getState().recordNotification(evt, {
+            sessionId: evt.sessionId,
+            title: copy.title,
+            body: copy.body,
+          });
+          if (currentSettings.terminal.notifyDesktopToast && backend.systemNotifyDesktop) {
+            void backend
+              .systemNotifyDesktop({
+                sessionId: evt.sessionId,
+                title: copy.title,
+                body: copy.body,
+                flashTaskbar: !windowFocused,
+              })
+              .catch(() => {});
+          }
+        })
+        .then((unsub) => {
+          if (active) unlisteners.push(unsub);
+          else unsub();
+        })
+        .catch(() => {});
+    }
+
+    if (backend.onTerminalFocusSession) {
+      void backend
+        .onTerminalFocusSession((sessionId) => {
+          if (!active) return;
+          focusTerminalSession(sessionId);
+        })
+        .then((unsub) => {
+          if (active) unlisteners.push(unsub);
+          else unsub();
+        })
+        .catch(() => {});
+    }
+
+    if (backend.onSleepPreventionChanged) {
+      void backend
+        .onSleepPreventionChanged((sleepState) => {
+          if (!active) return;
+          useTerminalStore.getState().setPreventSleepSessionIds(sleepState.sessionIds);
+        })
+        .then((unsub) => {
+          if (active) unlisteners.push(unsub);
+          else unsub();
+        })
+        .catch(() => {});
+    }
+
+    if (backend.systemGetSleepPreventionState) {
+      void backend
+        .systemGetSleepPreventionState()
+        .then((sleepState) => {
+          if (active) {
+            useTerminalStore.getState().setPreventSleepSessionIds(sleepState.sessionIds);
+          }
+        })
+        .catch(() => {});
+    }
+
+    void backend
       .onExternalDragDrop((evt) => {
         if (!active) return;
         if (evt.type === 'leave') {
@@ -214,6 +470,7 @@ export function App({ backend = tauriBackend }: AppProps) {
         if (!targetPaneId || evt.paths.length === 0) return;
 
         const pane = useLayoutStore.getState().panes[targetPaneId];
+        if (pane?.kind === 'session_list') return;
         const activeTab = getActiveTab(pane);
         if (!activeTab) return;
 
@@ -308,14 +565,49 @@ export function App({ backend = tauriBackend }: AppProps) {
       .then((bundle) => {
         if (!active) return;
         useSettingsStore.getState().hydrateBundle(bundle);
-        if (bundle.settings.startup.restoreLastSession && bundle.session) {
-          useLayoutStore.getState().restoreWorkspaceSnapshot({
-            root: dtoToLayout(bundle.session.layout),
-            panes: dtoToPanes(bundle.session.panes, { runStartupCommands: false }),
-            focusedPaneId: bundle.session.activePaneId,
-            zoomedPaneId: bundle.session.zoomedPaneId,
+        useExplorerStore
+          .getState()
+          .setKnownDownloadsPath(bundle.knownFolders?.downloads ?? null);
+        if (
+          bundle.settings.startup.restoreLastSession &&
+          bundle.session &&
+          bundle.session.workspaces.length > 0
+        ) {
+          useLayoutStore.getState().restoreAllWorkspacesSnapshot({
+            workspaces: bundle.session.workspaces.map((wsDto) => ({
+              id: wsDto.id,
+              name: wsDto.name,
+              root: dtoToLayout(wsDto.layout),
+              panes: dtoToPanes(wsDto.panes, { runStartupCommands: false }),
+              focusedPaneId: wsDto.activePaneId,
+              zoomedPaneId: wsDto.zoomedPaneId,
+              activePresetId: wsDto.activePresetId,
+            })),
+            activeWorkspaceId: bundle.session.activeWorkspaceId,
           });
-          usePresetStore.getState().setActivePresetId(bundle.session.activePresetId);
+          const activeWs = useLayoutStore.getState();
+          usePresetStore.getState().setActivePresetId(activeWs.activePresetId);
+        }
+        return backend.terminalListSessions();
+      })
+      .then((persistedSessions) => {
+        if (!active || !persistedSessions) return;
+        useTerminalStore.getState().syncFromBackendSessions(persistedSessions);
+        if (persistedSessions.length > 0) {
+          const layout = useLayoutStore.getState();
+          const reconciled = reconcilePersistedSessionsAcrossWorkspaces(
+            layout.workspaces,
+            persistedSessions,
+          );
+          for (const binding of reconciled.bindings) {
+            layout.attachSessionToTab(
+              binding.paneId,
+              binding.tabId,
+              binding.sessionId,
+              binding.cwd,
+              binding.workspaceId,
+            );
+          }
         }
       })
       .catch(() => {});
@@ -353,65 +645,10 @@ export function App({ backend = tauriBackend }: AppProps) {
   return (
     <BackendProvider api={backend} isLiveBackend={isLiveBackend}>
       <div className="app-shell">
-      <header className="app-toolbar">
-        <div className="app-toolbar__left">
-          <span className="app-toolbar__brand">{t('app.title')}</span>
-
-          <LayoutPickerDropdown activeTemplate={activeTemplate} t={t} />
-        </div>
-
-        <div className="app-toolbar__actions">
-          <button
-            type="button"
-            className="app-toolbar__button"
-            onClick={() => openModal('command_palette')}
-          >
-            {t('toolbar.commandPalette')}
-          </button>
-          <button
-            type="button"
-            className="app-toolbar__button"
-            onClick={() => {
-              const layout = useLayoutStore.getState();
-              const draft = buildPresetFromWorkspace({
-                id: slugifyPresetId(`workspace-${Date.now().toString(36).slice(-4)}`),
-                name: 'New Workspace Preset',
-                description: '',
-                trustedStartupCommands: true,
-                root: layout.root,
-                panes: layout.panes,
-                externalApps: [],
-              });
-              usePresetStore.getState().setEditingPreset(draft);
-              openModal('preset_editor');
-            }}
-          >
-            {t('toolbar.savePreset')}
-          </button>
-          <button
-            type="button"
-            className={`app-toolbar__button ${
-              broadcastEnabled ? 'app-toolbar__button--danger' : ''
-            }`}
-            onClick={() => dispatchCommand('terminal.toggleBroadcast')}
-          >
-            {t('toolbar.broadcast')}
-          </button>
-          <button type="button" className="app-toolbar__button" onClick={toggleTheme}>
-            {theme === 'dark' ? t('toolbar.themeDark') : t('toolbar.themeLight')}
-          </button>
-          <button type="button" className="app-toolbar__button" onClick={toggleLocale}>
-            {t('toolbar.localeToggle')}
-          </button>
-          <button
-            type="button"
-            className="app-toolbar__button"
-            onClick={() => openModal('settings')}
-          >
-            {t('toolbar.settings')}
-          </button>
-        </div>
-      </header>
+      <AppTitleBar
+        leftSlot={<LayoutPickerDropdown root={root} t={t} />}
+        t={t}
+      />
 
       {broadcastEnabled && (
         <div className="app-broadcast-banner" role="alert">
@@ -438,19 +675,56 @@ export function App({ backend = tauriBackend }: AppProps) {
       )}
 
       <main className="app-workspace">
-        <SplitTreeRenderer
-          t={t}
-          renderPaneBody={(paneId, tab) => (
-            <>
-              {tab.activeView === 'explorer' ? (
-                <ExplorerPane paneId={paneId} tab={tab} t={t} />
-              ) : (
-                <TerminalPane paneId={paneId} tab={tab} t={t} />
-              )}
-              <ShellMenuPopover paneId={paneId} tab={tab} t={t} />
-            </>
-          )}
-        />
+        {workspaces.map((ws) => {
+          const isActiveWs = ws.id === activeWorkspaceId;
+          return (
+            <div
+              key={ws.id}
+              className={`app-workspace__layer ${isActiveWs ? '' : 'app-workspace__layer--hidden'}`}
+              data-workspace-id={ws.id}
+              aria-hidden={!isActiveWs}
+            >
+              <SplitTreeRenderer
+                workspaceId={ws.id}
+                isActiveWorkspace={isActiveWs}
+                t={t}
+                renderSessionListPane={(paneId, paneIndex, isZoomed, onHeaderContextMenu) => (
+                  <SessionListPane
+                    paneId={paneId}
+                    paneIndex={paneIndex}
+                    isZoomed={isZoomed}
+                    onHeaderContextMenu={onHeaderContextMenu}
+                    onFocusTerminalSession={(sessionId) => terminalPool.focus(sessionId)}
+                    onDestroyTerminalPoolSession={(sessionId) => terminalPool.destroy(sessionId)}
+                    t={t}
+                  />
+                )}
+                renderPaneBody={(paneId, tab) => (
+                  <>
+                    {tab.activeView === 'explorer' ? (
+                      <ExplorerPane
+                        workspaceId={ws.id}
+                        isActiveWorkspace={isActiveWs}
+                        paneId={paneId}
+                        tab={tab}
+                        t={t}
+                      />
+                    ) : (
+                      <TerminalPane
+                        workspaceId={ws.id}
+                        isActiveWorkspace={isActiveWs}
+                        paneId={paneId}
+                        tab={tab}
+                        t={t}
+                      />
+                    )}
+                    {isActiveWs && <ShellMenuPopover paneId={paneId} tab={tab} t={t} />}
+                  </>
+                )}
+              />
+            </div>
+          );
+        })}
       </main>
 
       <footer className="app-statusbar">
@@ -463,12 +737,76 @@ export function App({ backend = tauriBackend }: AppProps) {
               })}
             </span>
           )}
+          {preventSleepSessionIds.length > 0 && (
+            <button
+              type="button"
+              className="app-statusbar__btn app-statusbar__btn--awake"
+              title={t('terminal.preventSleepStatusHint', {
+                count: preventSleepSessionIds.length,
+              })}
+              onClick={() => dispatchCommand('terminal.openBackgroundManager')}
+            >
+              ☀ {t('terminal.preventSleepStatus', { count: preventSleepSessionIds.length })}
+            </button>
+          )}
           {isPortable && <span>{t('status.portable')}</span>}
-          <span>{t('status.bgTerminals', { count: terminalCount })}</span>
+          <button
+            type="button"
+            className={`app-statusbar__btn ${
+              detachedCount > 0 ? 'app-statusbar__btn--highlight' : ''
+            }`}
+            title={t('status.bgTerminalsHint')}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => openModal('background_terminals')}
+          >
+            {t('status.bgTerminals', { count: terminalCount })}
+            {detachedCount > 0 && ` (${t('status.bgDetached', { count: detachedCount })})`}
+          </button>
           <span>{t('pane.toggleModeHint')}</span>
         </div>
       </footer>
       <WorkspaceModals t={t} />
+
+      {activeToast && (
+        <div className="app-terminal-toast" role="status">
+          <button
+            type="button"
+            className="app-terminal-toast__body"
+            onClick={() => {
+              const targetSessionId = activeToast.sessionId;
+              useTerminalStore.getState().dismissToast(activeToast.id);
+              const layout = useLayoutStore.getState();
+              const loc = findWorkspaceLocationForSession(layout.workspaces, targetSessionId);
+              if (loc) {
+                layout.setPaneKind('normal', loc.paneId, loc.workspaceId);
+                layout.selectTab(loc.paneId, loc.tabId, loc.workspaceId);
+                const ws = useLayoutStore
+                  .getState()
+                  .workspaces.find((w) => w.id === loc.workspaceId);
+                const tab = ws?.panes[loc.paneId]?.tabs.find((item) => item.id === loc.tabId);
+                if (tab && tab.activeView !== 'terminal') {
+                  useLayoutStore.getState().togglePaneMode(loc.paneId);
+                }
+                useTerminalStore.getState().clearSessionNotification(targetSessionId);
+                terminalPool.focus(targetSessionId);
+              } else {
+                useUiStore.getState().openModal('background_terminals');
+              }
+            }}
+          >
+            <strong className="app-terminal-toast__title">{activeToast.title}</strong>
+            <span className="app-terminal-toast__desc">{activeToast.body}</span>
+          </button>
+          <button
+            type="button"
+            className="app-notice-banner__close"
+            aria-label={t('settings.close')}
+            onClick={() => useTerminalStore.getState().dismissToast(activeToast.id)}
+          >
+            ✕
+          </button>
+        </div>
+      )}
       <DragGhostOverlay t={t} />
       </div>
     </BackendProvider>

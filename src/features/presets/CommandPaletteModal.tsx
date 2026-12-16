@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { dispatchCommand } from '@/domain/commands';
-import { LAYOUT_TEMPLATE_IDS, type LayoutTemplateId } from '@/domain/layout';
+import { PRIMARY_LAYOUT_TEMPLATES, type LayoutTemplateId } from '@/domain/layout';
 import type { Translator, TranslationKey } from '@/shared/i18n';
+import { useLayoutStore } from '@/stores/layoutStore';
 import { usePresetStore } from '@/stores/presetStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useUiStore } from '@/stores/uiStore';
@@ -24,16 +25,10 @@ interface PaletteItem {
   onRun: () => void;
 }
 
-const TEMPLATE_KEYS: Record<LayoutTemplateId, TranslationKey> = {
-  single: 'layout.single',
-  dual_horizontal: 'layout.dual_horizontal',
-  dual_vertical: 'layout.dual_vertical',
-  triple_left2_right1: 'layout.triple_left2_right1',
-  triple_left1_right2: 'layout.triple_left1_right2',
-  triple_top2_bottom1: 'layout.triple_top2_bottom1',
-  triple_top1_bottom2: 'layout.triple_top1_bottom2',
-  triple_columns: 'layout.triple_columns',
+const TEMPLATE_KEYS: Partial<Record<LayoutTemplateId, TranslationKey>> = {
   quad_2x2: 'layout.quad_2x2',
+  dual_horizontal: 'layout.dual_horizontal',
+  triple_columns: 'layout.triple_columns',
 };
 
 export function CommandPaletteModal({
@@ -93,6 +88,65 @@ export function CommandPaletteModal({
         onRun: () => openModal('settings'),
       },
       {
+        id: 'action:bgTerminals',
+        section: 'actions',
+        label: t('palette.actionBgTerminals'),
+        subtitle: 'Ctrl+Shift+M',
+        onRun: () => openModal('background_terminals'),
+      },
+      {
+        id: 'action:killActiveTerminal',
+        section: 'actions',
+        label: t('palette.actionKillActiveTerminal'),
+        subtitle: 'Ctrl+Shift+K',
+        onRun: () => {
+          closeModal();
+          dispatchCommand('terminal.killActive', {});
+        },
+      },
+      {
+        id: 'action:splitHorizontal',
+        section: 'actions',
+        label: t('palette.actionSplitHorizontal'),
+        subtitle: 'Ctrl+Alt+\\',
+        onRun: () => {
+          closeModal();
+          dispatchCommand('pane.split', { direction: 'horizontal' });
+        },
+      },
+      {
+        id: 'action:splitVertical',
+        section: 'actions',
+        label: t('palette.actionSplitVertical'),
+        subtitle: 'Ctrl+Alt+-',
+        onRun: () => {
+          closeModal();
+          dispatchCommand('pane.split', { direction: 'vertical' });
+        },
+      },
+      {
+        id: 'action:closePane',
+        section: 'actions',
+        label: t('palette.actionClosePane'),
+        subtitle: 'Ctrl+Alt+X',
+        onRun: () => {
+          closeModal();
+          dispatchCommand('pane.close', {});
+        },
+      },
+      {
+        id: 'action:toggleSessionListPane',
+        section: 'actions',
+        label: t('palette.actionToggleSessionListPane'),
+        onRun: () => {
+          closeModal();
+          const layout = useLayoutStore.getState();
+          const current = layout.panes[layout.focusedPaneId];
+          const nextKind = current?.kind === 'session_list' ? 'normal' : 'session_list';
+          dispatchCommand('pane.setKind', { kind: nextKind });
+        },
+      },
+      {
         id: 'action:broadcast',
         section: 'actions',
         label: t('palette.actionToggleBroadcast'),
@@ -122,10 +176,10 @@ export function CommandPaletteModal({
       },
     ];
 
-    const layoutItems: PaletteItem[] = LAYOUT_TEMPLATE_IDS.map((tpl) => ({
+    const layoutItems: PaletteItem[] = PRIMARY_LAYOUT_TEMPLATES.map((tpl) => ({
       id: `layout:${tpl}`,
       section: 'layouts',
-      label: t(TEMPLATE_KEYS[tpl]),
+      label: t(TEMPLATE_KEYS[tpl] ?? 'layout.quad_2x2'),
       onRun: () => {
         closeModal();
         dispatchCommand('layout.applyTemplate', { template: tpl });

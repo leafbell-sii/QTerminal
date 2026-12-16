@@ -170,6 +170,8 @@ mod tests {
             extra_env: None,
             startup_command: None,
             startup_command_wait_for_prompt: None,
+            pane_id: None,
+            tab_id: None,
         }
     }
 

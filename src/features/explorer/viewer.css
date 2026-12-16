@@ -387,3 +387,61 @@
   font-size: 11px;
   flex-shrink: 0;
 }
+
+.qt-viewer__find-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  flex-shrink: 0;
+}
+
+.qt-viewer__find-input {
+  flex: 1;
+  min-width: 120px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+}
+
+.qt-viewer__find-input:focus {
+  border-color: var(--border-focus);
+}
+
+.qt-viewer__find-count {
+  min-width: 52px;
+  text-align: right;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.qt-viewer__find-count--empty {
+  color: var(--status-danger);
+}
+
+.qt-viewer__find-toggle--active {
+  border-color: var(--accent-primary);
+  background: var(--accent-subtle);
+  color: var(--accent-primary);
+}
+
+.qt-md-mark {
+  background: var(--search-match-bg);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.qt-md-mark--active {
+  background: var(--search-match-active-bg);
+  color: var(--search-match-active-text);
+  font-weight: 600;
+}

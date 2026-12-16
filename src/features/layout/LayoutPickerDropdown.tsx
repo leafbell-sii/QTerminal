@@ -1,36 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { dispatchCommand } from '@/domain/commands';
 import {
+  collectPaneIds,
   computePaneRects,
   createLayoutFromTemplate,
-  LAYOUT_TEMPLATE_IDS,
+  PRIMARY_LAYOUT_TEMPLATES,
+  resolveToolbarTemplate,
+  type LayoutNode,
   type LayoutTemplateId,
 } from '@/domain/layout';
 import type { TranslationKey, Translator } from '@/shared/i18n';
 
-const LAYOUT_TEMPLATE_LABEL_KEYS: Record<LayoutTemplateId, TranslationKey> = {
-  single: 'layout.single',
-  dual_horizontal: 'layout.dual_horizontal',
-  dual_vertical: 'layout.dual_vertical',
-  triple_left2_right1: 'layout.triple_left2_right1',
-  triple_left1_right2: 'layout.triple_left1_right2',
-  triple_top2_bottom1: 'layout.triple_top2_bottom1',
-  triple_top1_bottom2: 'layout.triple_top1_bottom2',
-  triple_columns: 'layout.triple_columns',
+const PRIMARY_TEMPLATE_LABEL_KEYS: Partial<Record<LayoutTemplateId, TranslationKey>> = {
   quad_2x2: 'layout.quad_2x2',
+  dual_horizontal: 'layout.dual_horizontal',
+  triple_columns: 'layout.triple_columns',
 };
 
 interface LayoutThumbnailProps {
-  templateId: LayoutTemplateId;
+  node: LayoutNode;
   width: number;
   height: number;
 }
 
-function LayoutThumbnail({ templateId, width, height }: LayoutThumbnailProps) {
-  const rects = useMemo(() => {
-    const node = createLayoutFromTemplate(templateId);
-    return Object.entries(computePaneRects(node));
-  }, [templateId]);
+function LayoutThumbnail({ node, width, height }: LayoutThumbnailProps) {
+  const rects = useMemo(() => Object.entries(computePaneRects(node)), [node]);
 
   const gap = 1.6;
   return (
@@ -63,11 +57,11 @@ function LayoutThumbnail({ templateId, width, height }: LayoutThumbnailProps) {
 }
 
 interface LayoutPickerDropdownProps {
-  activeTemplate: LayoutTemplateId;
+  root: LayoutNode;
   t: Translator;
 }
 
-export function LayoutPickerDropdown({ activeTemplate, t }: LayoutPickerDropdownProps) {
+export function LayoutPickerDropdown({ root, t }: LayoutPickerDropdownProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
@@ -93,6 +87,22 @@ export function LayoutPickerDropdown({ activeTemplate, t }: LayoutPickerDropdown
     };
   }, [open]);
 
+  const activePrimary = useMemo(() => resolveToolbarTemplate(root), [root]);
+  const paneCount = useMemo(() => collectPaneIds(root).length, [root]);
+  const templateNodes = useMemo(
+    () =>
+      PRIMARY_LAYOUT_TEMPLATES.map((templateId) => ({
+        templateId,
+        node: createLayoutFromTemplate(templateId),
+      })),
+    [],
+  );
+
+  const triggerLabel =
+    activePrimary === 'custom'
+      ? t('layout.custom', { count: paneCount })
+      : t(PRIMARY_TEMPLATE_LABEL_KEYS[activePrimary] ?? 'layout.quad_2x2');
+
   const handleSelect = (templateId: LayoutTemplateId) => {
     setOpen(false);
     dispatchCommand('layout.applyTemplate', { template: templateId });
@@ -102,25 +112,33 @@ export function LayoutPickerDropdown({ activeTemplate, t }: LayoutPickerDropdown
     <div ref={rootRef} className="qt-layout-picker">
       <button
         type="button"
-        className={`app-toolbar__button qt-layout-picker__trigger ${
-          open ? 'app-toolbar__button--active' : ''
+        className={`qt-titlebar-picker-btn qt-layout-picker__trigger ${
+          open ? 'qt-titlebar-picker-btn--active' : ''
         }`}
         aria-haspopup="menu"
         aria-expanded={open}
         title={t('layout.pickerTitle')}
+        onMouseDown={(e) => e.preventDefault()}
         onClick={() => setOpen((prev) => !prev)}
       >
-        <LayoutThumbnail templateId={activeTemplate} width={18} height={13} />
-        <span>{t(LAYOUT_TEMPLATE_LABEL_KEYS[activeTemplate])}</span>
+        <LayoutThumbnail node={root} width={18} height={13} />
+        <span className="qt-layout-picker__trigger-label">{triggerLabel}</span>
         <span className="qt-layout-picker__caret">▾</span>
       </button>
 
       {open && (
-        <div className="qt-layout-picker__popover" role="menu" aria-label={t('layout.pickerTitle')}>
-          <div className="qt-layout-picker__title">{t('layout.pickerTitle')}</div>
-          <div className="qt-layout-picker__grid">
-            {LAYOUT_TEMPLATE_IDS.map((templateId) => {
-              const isActive = activeTemplate === templateId;
+        <div
+          className="qt-layout-picker__popover qt-layout-picker__popover--compact"
+          role="menu"
+          aria-label={t('layout.pickerTitle')}
+        >
+          <div className="qt-layout-picker__header">
+            <span className="qt-layout-picker__title">{t('layout.pickerTitle')}</span>
+          </div>
+
+          <div className="qt-layout-picker__grid qt-layout-picker__grid--three">
+            {templateNodes.map(({ templateId, node }) => {
+              const isActive = activePrimary === templateId;
               return (
                 <button
                   key={templateId}
@@ -132,9 +150,9 @@ export function LayoutPickerDropdown({ activeTemplate, t }: LayoutPickerDropdown
                   }`}
                   onClick={() => handleSelect(templateId)}
                 >
-                  <LayoutThumbnail templateId={templateId} width={54} height={36} />
+                  <LayoutThumbnail node={node} width={56} height={36} />
                   <span className="qt-layout-picker__label">
-                    {t(LAYOUT_TEMPLATE_LABEL_KEYS[templateId])}
+                    {t(PRIMARY_TEMPLATE_LABEL_KEYS[templateId] ?? 'layout.quad_2x2')}
                   </span>
                 </button>
               );

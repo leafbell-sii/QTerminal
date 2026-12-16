@@ -4,6 +4,7 @@ import { resolveBroadcastTargets } from '@/domain/terminal';
 import { useBackendApi, useIsLiveBackend } from '@/shared/backend/useBackend';
 import type { Translator } from '@/shared/i18n';
 import { decodeBase64ToBytes } from '@/shared/utils/base64';
+import { useExplorerStore } from '@/stores/explorerStore';
 import { useLayoutStore } from '@/stores/layoutStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useTerminalStore } from '@/stores/terminalStore';
@@ -12,6 +13,8 @@ import { terminalPool } from './TerminalInstancePool';
 import './terminal.css';
 
 interface TerminalPaneProps {
+  workspaceId?: string;
+  isActiveWorkspace?: boolean;
   paneId: PaneId;
   tab: PaneTab;
   t: Translator;
@@ -20,12 +23,19 @@ interface TerminalPaneProps {
 const DEFAULT_COLS = 100;
 const DEFAULT_ROWS = 28;
 
-export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
+export function TerminalPane({
+  workspaceId,
+  isActiveWorkspace = true,
+  paneId,
+  tab,
+  t,
+}: TerminalPaneProps) {
   const api = useBackendApi();
   const isLiveBackend = useIsLiveBackend();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const paneRootRef = useRef<HTMLDivElement | null>(null);
   const spawningRef = useRef(false);
+  const attachingRef = useRef(false);
   const [spawnError, setSpawnError] = useState<string | null>(null);
 
   const focusedPaneId = useLayoutStore((state) => state.focusedPaneId);
@@ -42,7 +52,7 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
       state.externalDropHover.paneId === paneId,
   );
 
-  const isFocused = focusedPaneId === paneId;
+  const isFocused = isActiveWorkspace && focusedPaneId === paneId;
   const activeSessionId =
     tab.terminalSessionId && !tab.terminalSessionId.startsWith('pending-')
       ? tab.terminalSessionId
@@ -95,6 +105,8 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
           rows: DEFAULT_ROWS,
           elevated: tab.elevated,
           enableOscSync,
+          paneId,
+          tabId: tab.id,
           ...(pendingStartupCmd
             ? {
                 startupCommand: pendingStartupCmd,
@@ -106,14 +118,23 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
           if (event.type === 'output') {
             terminalPool.writeOutput(response.sessionId, decodeBase64ToBytes(event.dataBase64));
           } else if (event.type === 'cwdChanged') {
-            useLayoutStore.getState().setTabPathFromTerminal(paneId, tab.id, event.winPath);
+            useTerminalStore.getState().setSessionCwd(response.sessionId, event.winPath);
+            useLayoutStore
+              .getState()
+              .setTabPathFromTerminal(paneId, tab.id, event.winPath, workspaceId);
           } else if (event.type === 'promptState') {
+            const prevState = useTerminalStore.getState().sessions[response.sessionId]?.promptState;
             useTerminalStore.getState().setSessionPromptState(response.sessionId, event.state);
+            if (prevState === 'executing' && event.state === 'idle') {
+              useExplorerStore.getState().notifyGitStatusMayHaveChanged();
+            }
             if (event.state === 'idle') {
               dispatchStartupIfNeeded(response.sessionId);
-              const latestTab = useLayoutStore
-                .getState()
-                .panes[paneId]?.tabs.find((item) => item.id === tab.id);
+              const layoutState = useLayoutStore.getState();
+              const targetWs = workspaceId
+                ? layoutState.workspaces.find((w) => w.id === workspaceId)
+                : layoutState;
+              const latestTab = targetWs?.panes[paneId]?.tabs.find((item) => item.id === tab.id);
               if (latestTab && !latestTab.syncLocked && latestTab.pendingSyncPath) {
                 const pendingPath = latestTab.pendingSyncPath;
                 void api
@@ -122,12 +143,14 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
                     if (syncRes.applied) {
                       useLayoutStore
                         .getState()
-                        .setTabPendingSyncPath(paneId, tab.id, null);
+                        .setTabPendingSyncPath(paneId, tab.id, null, workspaceId);
                     }
                   })
                   .catch(() => {});
               }
             }
+          } else if (event.type === 'titleChanged') {
+            useTerminalStore.getState().setSessionTitle(response.sessionId, event.title ?? null);
           } else if (event.type === 'exited') {
             if (startupFallbackTimer !== null) {
               window.clearTimeout(startupFallbackTimer);
@@ -148,14 +171,22 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
         }
       }
 
+      terminalPool.recordInitialSize(response.sessionId, DEFAULT_COLS, DEFAULT_ROWS);
+
       useTerminalStore.getState().registerSession({
         sessionId: response.sessionId,
         pid: response.pid,
         shellProfileId: resolvedProfileId,
         elevated: response.elevated,
+        cwd: tab.path,
+        paneId,
+        tabId: tab.id,
+        subscribed: true,
       });
 
-      useLayoutStore.getState().setTabTerminalSession(paneId, tab.id, response.sessionId);
+      useLayoutStore
+        .getState()
+        .setTabTerminalSession(paneId, tab.id, response.sessionId, workspaceId);
     } catch (err) {
       const appErr =
         err && typeof err === 'object' && 'code' in err
@@ -182,6 +213,7 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
     tab.path,
     tab.startupCommand,
     tab.startupCommandWaitForPrompt,
+    workspaceId,
   ]);
 
   // Spawn real ConPTY session lazily when terminal tab has no live session yet.
@@ -192,10 +224,74 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
     void spawnSession();
   }, [activeSessionId, isLiveBackend, spawnSession]);
 
+  // Re-attach to an existing persistent daemon session (e.g. after app restart or from tracker).
+  useEffect(() => {
+    if (!isLiveBackend || !activeSessionId || sessionMeta?.subscribed || attachingRef.current) {
+      return;
+    }
+    attachingRef.current = true;
+    const sessionId = activeSessionId;
+
+    void api
+      .terminalAttach(sessionId, (event) => {
+        if (event.type === 'output') {
+          terminalPool.writeOutput(sessionId, decodeBase64ToBytes(event.dataBase64));
+        } else if (event.type === 'cwdChanged') {
+          useTerminalStore.getState().setSessionCwd(sessionId, event.winPath);
+          useLayoutStore.getState().setTabPathFromTerminal(paneId, tab.id, event.winPath, workspaceId);
+        } else if (event.type === 'promptState') {
+          const prevState = useTerminalStore.getState().sessions[sessionId]?.promptState;
+          useTerminalStore.getState().setSessionPromptState(sessionId, event.state);
+          if (prevState === 'executing' && event.state === 'idle') {
+            useExplorerStore.getState().notifyGitStatusMayHaveChanged();
+          }
+        } else if (event.type === 'titleChanged') {
+          useTerminalStore.getState().setSessionTitle(sessionId, event.title ?? null);
+        } else if (event.type === 'exited') {
+          useTerminalStore.getState().markSessionExited(sessionId, event.exitCode);
+        }
+      })
+      .then((res) => {
+        useTerminalStore.getState().registerSession({
+          sessionId: res.session.sessionId,
+          pid: res.session.pid,
+          shellProfileId: res.session.shellProfileId,
+          elevated: res.session.elevated,
+          cwd: res.session.cwd,
+          initialCwd: res.session.initialCwd,
+          createdAtMs: res.session.createdAtMs,
+          paneId,
+          tabId: tab.id,
+          title: res.session.title ?? null,
+          attached: true,
+          persistent: res.session.persistent,
+          subscribed: true,
+        });
+        if (res.session.status === 'exited') {
+          useTerminalStore
+            .getState()
+            .markSessionExited(res.session.sessionId, res.session.exitCode ?? null);
+        }
+        terminalPool.fit(sessionId);
+      })
+      .catch(() => {
+        // Session no longer exists in daemon -> fall back to spawning a fresh session.
+        useTerminalStore.getState().removeSession(sessionId);
+        useLayoutStore
+          .getState()
+          .setTabTerminalSession(paneId, tab.id, `pending-${tab.id}`, workspaceId);
+      })
+      .finally(() => {
+        attachingRef.current = false;
+      });
+  }, [activeSessionId, api, isLiveBackend, paneId, sessionMeta?.subscribed, tab.id, workspaceId]);
+
   // Mount pooled xterm.js instance into this pane and detach cleanly on hide/unmount.
+  // When the parent workspace tab becomes inactive, detach immediately so WebGL contexts
+  // are released under the 4-context budget while preserving scrollback & PTY state.
   useEffect(() => {
     const container = hostRef.current;
-    if (!container || !activeSessionId) {
+    if (!container || !activeSessionId || !isActiveWorkspace) {
       return;
     }
 
@@ -212,7 +308,7 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
           layout.root,
           layout.panes,
           layout.zoomedPaneId,
-          termState.broadcastExcludedPaneIds,
+          layout.broadcastExcludedPaneIds,
           exitedIds,
         );
         const ids = targets.map((target) => target.sessionId);
@@ -236,17 +332,24 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
       onResize: sendResize,
     });
 
-    const fitted = terminalPool.fit(activeSessionId);
-    if (fitted) {
-      sendResize(fitted.cols, fitted.rows);
-    }
-
     if (useLayoutStore.getState().focusedPaneId === paneId && useUiStore.getState().activeModal === null) {
       terminalPool.focus(activeSessionId);
     }
 
     let resizeTimer: number | null = null;
+    let lastWidth = Math.round(container.clientWidth);
+    let lastHeight = Math.round(container.clientHeight);
     const observer = new ResizeObserver(() => {
+      const nextWidth = Math.round(container.clientWidth);
+      const nextHeight = Math.round(container.clientHeight);
+      if (nextWidth === 0 || nextHeight === 0) {
+        return;
+      }
+      if (nextWidth === lastWidth && nextHeight === lastHeight) {
+        return;
+      }
+      lastWidth = nextWidth;
+      lastHeight = nextHeight;
       if (resizeTimer !== null) {
         window.clearTimeout(resizeTimer);
       }
@@ -265,7 +368,7 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
       // Detach immediately releases WebGL context while keeping xterm scrollback alive.
       terminalPool.detach(activeSessionId);
     };
-  }, [activeSessionId, api, paneId]);
+  }, [activeSessionId, api, isActiveWorkspace, paneId]);
 
   useEffect(() => {
     if (!isFocused || activeModal !== null) {
@@ -300,7 +403,11 @@ export function TerminalPane({ paneId, tab, t }: TerminalPaneProps) {
       ref={paneRootRef}
       className="qt-terminal-pane"
       tabIndex={-1}
-      onPointerDown={() => activeSessionId && terminalPool.focus(activeSessionId)}
+      onPointerDown={() => {
+        if (activeSessionId && !isFocused) {
+          terminalPool.focus(activeSessionId);
+        }
+      }}
     >
       {isDropHover && <div className="qt-terminal-drop-badge">{t('terminal.dropHint')}</div>}
       {spawnError && (

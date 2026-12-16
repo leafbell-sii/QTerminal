@@ -35,6 +35,7 @@ struct LocalPtySessionHandle {
     master: Arc<Mutex<Option<Box<dyn MasterPty + Send>>>>,
     writer: Arc<Mutex<Option<Box<dyn Write + Send>>>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
+    last_size: Mutex<(u16, u16)>,
 }
 
 impl PtySessionHandle for LocalPtySessionHandle {
@@ -65,6 +66,13 @@ impl PtySessionHandle for LocalPtySessionHandle {
     }
 
     fn resize(&self, cols: u16, rows: u16) -> AppResult<()> {
+        let next_size = (cols.max(1), rows.max(1));
+        if let Ok(mut last) = self.last_size.lock() {
+            if *last == next_size {
+                return Ok(());
+            }
+            *last = next_size;
+        }
         let guard = self.master.lock().map_err(|_| {
             AppError::new(AppErrorCode::InternalError, "error.internal")
                 .with_detail("PTY master lock poisoned")
@@ -77,8 +85,8 @@ impl PtySessionHandle for LocalPtySessionHandle {
         };
         master
             .resize(PtySize {
-                rows,
-                cols,
+                rows: next_size.1,
+                cols: next_size.0,
                 pixel_width: 0,
                 pixel_height: 0,
             })
@@ -292,6 +300,7 @@ impl PtyTransportPort for LocalConPtyTransport {
             master,
             writer,
             killer: Mutex::new(killer),
+            last_size: Mutex::new((spec.cols.max(1), spec.rows.max(1))),
         }))
     }
 }
@@ -378,6 +387,8 @@ mod tests {
                     extra_env: None,
                     startup_command: None,
                     startup_command_wait_for_prompt: None,
+                    pane_id: None,
+                    tab_id: None,
                 },
                 sink,
             )
@@ -437,6 +448,8 @@ mod tests {
                     extra_env: Some(extra_env),
                     startup_command: None,
                     startup_command_wait_for_prompt: None,
+                    pane_id: None,
+                    tab_id: None,
                 },
                 sink,
             )

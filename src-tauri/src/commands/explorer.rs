@@ -4,7 +4,7 @@ use qterminal_core::ExplorerService;
 use qterminal_protocol::{
     AppError, AppErrorCode, AppResult, BatchOpResult, ClipboardFileEffect, ClipboardFiles,
     ConflictPolicy, CreateItemResult, DirListing, DriveInfo, ExternalDragResult, FileContentDto,
-    RenameItemResult, WriteFileResult,
+    GitDirStatusDto, RenameItemResult, WriteFileResult,
 };
 use tauri::{AppHandle, State};
 
@@ -31,6 +31,17 @@ pub async fn explorer_list_dir(
 ) -> AppResult<DirListing> {
     run_blocking(state.explorer_service.clone(), move |svc| {
         svc.list_dir(&path, include_hidden)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn explorer_get_git_status(
+    state: State<'_, AppState>,
+    path: String,
+) -> AppResult<GitDirStatusDto> {
+    run_blocking(state.explorer_service.clone(), move |svc| {
+        svc.get_git_status(&path)
     })
     .await
 }

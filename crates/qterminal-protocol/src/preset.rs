@@ -21,6 +21,15 @@ pub enum PaneViewModeDto {
     Terminal,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum PaneKindDto {
+    #[default]
+    Normal,
+    SessionList,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(
     tag = "type",
@@ -65,6 +74,9 @@ pub struct PresetTabDto {
     pub startup_command: Option<String>,
     #[serde(default = "default_true")]
     pub startup_command_wait_for_prompt: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub custom_title: Option<String>,
 }
 
 fn default_true() -> bool {
@@ -77,6 +89,8 @@ fn default_true() -> bool {
 pub struct PresetPaneDto {
     pub active_tab_id: String,
     pub tabs: Vec<PresetTabDto>,
+    #[serde(default)]
+    pub kind: PaneKindDto,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -256,5 +270,30 @@ mod tests {
             serde_json::to_value(OnPresetSwitchPolicy::CloseGraceful).unwrap(),
             "close_graceful"
         );
+    }
+
+    #[test]
+    fn preset_pane_dto_defaults_kind_to_normal_when_missing() {
+        let json = r#"{"activeTabId":"t1","tabs":[]}"#;
+        let pane: PresetPaneDto = serde_json::from_str(json).unwrap();
+        assert_eq!(pane.kind, PaneKindDto::Normal);
+
+        let session_pane = PresetPaneDto {
+            active_tab_id: "t1".to_string(),
+            tabs: vec![],
+            kind: PaneKindDto::SessionList,
+        };
+        let serialized = serde_json::to_value(&session_pane).unwrap();
+        assert_eq!(serialized["kind"], "session_list");
+    }
+
+    #[test]
+    fn preset_tab_dto_defaults_custom_title_to_none_when_missing() {
+        let json = r#"{
+            "id":"t1","activeView":"terminal","path":"C:\\","shellProfileId":"auto:pwsh",
+            "elevated":false,"syncLocked":false,"keepAliveOnSwitch":true
+        }"#;
+        let tab: PresetTabDto = serde_json::from_str(json).unwrap();
+        assert_eq!(tab.custom_title, None);
     }
 }

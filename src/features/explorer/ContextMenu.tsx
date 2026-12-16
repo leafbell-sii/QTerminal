@@ -12,12 +12,15 @@ interface ContextMenuProps {
   menu: ContextMenuState;
   actionTargetCount: number;
   canRename: boolean;
+  canPinTarget: boolean;
+  isPinTargetPinned: boolean;
   isFavoriteTarget: boolean;
   isTargetAlreadyFavorited: boolean;
   onClose: () => void;
   onOpen: () => void;
   onOpenInlineViewer: () => void;
   onOpenTerminalHere: () => void;
+  onTogglePinTarget: () => void;
   onToggleFavoriteTarget: () => void;
   onCopy: () => void;
   onCut: () => void;
@@ -35,12 +38,15 @@ export function ContextMenu({
   menu,
   actionTargetCount,
   canRename,
+  canPinTarget,
+  isPinTargetPinned,
   isFavoriteTarget,
   isTargetAlreadyFavorited,
   onClose,
   onOpen,
   onOpenInlineViewer,
   onOpenTerminalHere,
+  onTogglePinTarget,
   onToggleFavoriteTarget,
   onCopy,
   onCut,
@@ -127,6 +133,17 @@ export function ContextMenu({
       >
         {t('explorer.menuOpenTerminal')}
       </button>
+      {canPinTarget && (
+        <button
+          type="button"
+          className="qt-explorer-menu__item"
+          onClick={() => run(onTogglePinTarget)}
+        >
+          {isPinTargetPinned
+            ? `${t('explorer.menuUnpin')}${countSuffix}`
+            : `${t('explorer.menuPin')}${countSuffix}`}
+        </button>
+      )}
       {isFavoriteTarget && (
         <button
           type="button"

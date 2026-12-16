@@ -15,10 +15,13 @@ import {
 import type { Translator } from '@/shared/i18n';
 import { FileIcon } from './FileIcon';
 import { MarkdownPreview } from './MarkdownPreview';
+import { useViewerSearch } from './useViewerSearch';
+import { ViewerFindBar } from './ViewerFindBar';
 import './viewer.css';
 
 interface InlineFileViewerProps {
   entry: FileEntry;
+  initialMarkdownMode?: 'preview' | 'edit';
   api: BackendApi;
   isLiveBackend: boolean;
   onClose: () => void;
@@ -29,6 +32,7 @@ interface InlineFileViewerProps {
 
 export function InlineFileViewer({
   entry,
+  initialMarkdownMode = 'preview',
   api,
   isLiveBackend,
   onClose,
@@ -42,7 +46,9 @@ export function InlineFileViewer({
   const [data, setData] = useState<FileContentDto | null>(null);
   const [draft, setDraft] = useState('');
   const [savedContent, setSavedContent] = useState('');
-  const [mdMode, setMdMode] = useState<'preview' | 'edit'>(() => (isMarkdown ? 'preview' : 'edit'));
+  const [mdMode, setMdMode] = useState<'preview' | 'edit'>(() =>
+    isMarkdown ? initialMarkdownMode : 'edit',
+  );
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -67,7 +73,7 @@ export function InlineFileViewer({
     setErrorMsg(null);
     setStatusMsg(null);
     setConfirmDiscard(false);
-    setMdMode(isMarkdownExtension(entry.extension) ? 'preview' : 'edit');
+    setMdMode(isMarkdownExtension(entry.extension) ? initialMarkdownMode : 'edit');
 
     if (!isLiveBackend) {
       setLoading(false);
@@ -95,12 +101,23 @@ export function InlineFileViewer({
     return () => {
       active = false;
     };
-  }, [api, entry.extension, entry.path, isLiveBackend, t]);
+  }, [api, entry.extension, entry.path, initialMarkdownMode, isLiveBackend, t]);
 
   const editable = Boolean(
     data && data.kind === 'text' && canEditInInlineViewer(data.sizeBytes, data.isReadOnly),
   );
   const isDirty = data?.kind === 'text' && draft !== savedContent;
+  const isMarkdownPreview = isMarkdown && mdMode === 'preview';
+
+  const search = useViewerSearch({
+    content: draft,
+    isTextKind: data?.kind === 'text',
+    isMarkdownPreview,
+    entryPath: entry.path,
+    textareaRef,
+    gutterRef,
+    viewerRef,
+  });
 
   const lineCount = useMemo(() => {
     if (!draft) return 1;
@@ -145,7 +162,13 @@ export function InlineFileViewer({
   }, [isDirty, onClose]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.nativeEvent.isComposing) return;
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyF') {
+      e.preventDefault();
+      e.stopPropagation();
+      search.openFind();
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyS') {
       e.preventDefault();
       e.stopPropagation();
@@ -154,10 +177,18 @@ export function InlineFileViewer({
       }
       return;
     }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyE' && isMarkdown) {
+      e.preventDefault();
+      e.stopPropagation();
+      setMdMode((prev) => (prev === 'preview' ? 'edit' : 'preview'));
+      return;
+    }
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      if (confirmDiscard) {
+      if (search.findOpen) {
+        search.closeFind();
+      } else if (confirmDiscard) {
         setConfirmDiscard(false);
       } else {
         requestClose();
@@ -242,6 +273,16 @@ export function InlineFileViewer({
         </div>
 
         <div className="qt-viewer__actions">
+          {data?.kind === 'text' && (
+            <button
+              type="button"
+              className={`qt-viewer__btn ${search.findOpen ? 'qt-viewer__find-toggle--active' : ''}`}
+              title={t('viewer.findButton')}
+              onClick={() => (search.findOpen ? search.closeFind() : search.openFind())}
+            >
+              {t('viewer.findButton')}
+            </button>
+          )}
           {isMarkdown && data?.kind === 'text' && (
             <div className="qt-viewer__seg">
               <button
@@ -295,6 +336,23 @@ export function InlineFileViewer({
           </button>
         </div>
       </div>
+
+      {search.findOpen && data?.kind === 'text' && (
+        <ViewerFindBar
+          inputRef={search.findInputRef}
+          query={search.query}
+          caseSensitive={search.caseSensitive}
+          activeIndex={search.activeIndex}
+          totalMatches={search.totalMatches}
+          truncated={search.truncated}
+          onQueryChange={search.setQuery}
+          onToggleCaseSensitive={search.toggleCaseSensitive}
+          onNext={search.nextMatch}
+          onPrev={search.prevMatch}
+          onClose={search.closeFind}
+          t={t}
+        />
+      )}
 
       {confirmDiscard && (
         <div className="qt-viewer__discard-bar" role="alert">
@@ -364,7 +422,14 @@ export function InlineFileViewer({
           </div>
         ) : isMarkdown && mdMode === 'preview' ? (
           <div className="qt-viewer__markdown-scroll">
-            <MarkdownPreview source={draft} onOpenExternal={onOpenExternal} />
+            <MarkdownPreview
+              source={draft}
+              onOpenExternal={onOpenExternal}
+              searchQuery={search.findOpen ? search.debouncedQuery : ''}
+              caseSensitive={search.caseSensitive}
+              activeMatchIndex={search.activeIndex}
+              onMatchCountChange={search.setMdMatchCount}
+            />
           </div>
         ) : (
           <div className="qt-viewer__editor-wrap">

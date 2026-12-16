@@ -8,12 +8,12 @@ import type {
   ThemeMode,
   UiDensity,
 } from '@/contracts/generated';
-import { DEFAULT_FILE_COLOR_RULES } from '@/domain/explorer';
+import { DEFAULT_FAVORITE_NODES, DEFAULT_FILE_COLOR_RULES } from '@/domain/explorer';
 
 export type { ThemeMode, UiDensity };
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   locale: 'ko',
   theme: 'dark',
   uiDensity: 'compact',
@@ -30,10 +30,12 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     defaultSortOrder: 'asc',
     foldersFirst: true,
     enableFileColorCoding: true,
-    favorites: [
-      { label: 'Desktop', path: '%USERPROFILE%\\Desktop' },
-      { label: 'Downloads', path: '%USERPROFILE%\\Downloads' },
-    ],
+    favorites: DEFAULT_FAVORITE_NODES.map((n) => ({ ...n })),
+    prioritizePinnedItems: true,
+    pinnedItemsByDir: {},
+    sortByDir: {},
+    defaultViewMode: 'details',
+    viewModeByDir: {},
   },
   terminal: {
     defaultShellProfileId: 'auto:pwsh',
@@ -43,6 +45,10 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     confirmBeforeRunUntrustedStartupCmd: true,
     cursorStyle: 'block',
     cursorBlink: true,
+    notifyOnCommandComplete: true,
+    notifyMinDurationSecs: 5,
+    notifyOnBellAndOsc: true,
+    notifyDesktopToast: true,
   },
   startup: {
     restoreLastSession: true,

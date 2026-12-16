@@ -53,6 +53,12 @@ pub struct TerminalSpawnRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub startup_command_wait_for_prompt: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pane_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tab_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -99,6 +105,11 @@ pub enum PtyStreamEvent {
     PromptState {
         state: PromptState,
     },
+    TitleChanged {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        title: Option<String>,
+    },
     Exited {
         exit_code: Option<i32>,
     },
@@ -137,6 +148,98 @@ pub struct ElevatedHelperDisconnectedEvent {
     pub affected_session_ids: Vec<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum TerminalSessionStatus {
+    Running,
+    Exited,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct BackgroundTerminalDto {
+    pub session_id: String,
+    pub pid: u32,
+    pub shell_profile_id: String,
+    pub shell_kind: ShellKind,
+    pub cwd: String,
+    pub initial_cwd: String,
+    pub elevated: bool,
+    pub status: TerminalSessionStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub exit_code: Option<i32>,
+    pub prompt_state: PromptState,
+    #[ts(type = "number")]
+    pub created_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pane_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tab_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub title: Option<String>,
+    pub attached: bool,
+    pub persistent: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TerminalAttachResponse {
+    pub session: BackgroundTerminalDto,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TerminalSessionsChangedEvent {
+    pub sessions: Vec<BackgroundTerminalDto>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum TerminalNotificationKind {
+    CommandCompleted,
+    OscAlert,
+    Bell,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TerminalNotificationEvent {
+    pub session_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pane_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tab_id: Option<String>,
+    pub shell_kind: ShellKind,
+    pub cwd: String,
+    pub kind: TerminalNotificationKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub exit_code: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub duration_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub body: Option<String>,
+    #[ts(type = "number")]
+    pub timestamp_ms: u64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -163,6 +266,13 @@ mod tests {
         assert_eq!(json["type"], "cwdChanged");
         assert_eq!(json["winPath"], r"C:\Projects");
         assert_eq!(json["source"], "osc99");
+
+        let title = PtyStreamEvent::TitleChanged {
+            title: Some("Claude Code".to_string()),
+        };
+        let json = serde_json::to_value(&title).unwrap();
+        assert_eq!(json["type"], "titleChanged");
+        assert_eq!(json["title"], "Claude Code");
     }
 
     #[test]

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FileEntry } from '@/contracts/generated';
 import { deduplicateAncestorPaths, type TreeRow } from '@/domain/explorer';
 
@@ -12,13 +12,43 @@ export function useExplorerSelection({ rootPath, rows }: UseExplorerSelectionPar
   const [checkedPaths, setCheckedPaths] = useState<Set<string>>(() => new Set());
   const [anchorIndex, setAnchorIndex] = useState(-1);
   const [focusedIndex, setFocusedIndex] = useState(-1);
+  const focusedPathRef = useRef<string | null>(null);
 
   useEffect(() => {
     setSelectedPaths(new Set());
     setCheckedPaths(new Set());
     setAnchorIndex(-1);
     setFocusedIndex(-1);
+    focusedPathRef.current = null;
   }, [rootPath]);
+
+  // Auto-arm keyboard cursor on the first row when a directory loads,
+  // and keep cursor aligned to the same entry across refreshes/expansions.
+  useEffect(() => {
+    if (rows.length === 0) {
+      if (focusedIndex !== -1) setFocusedIndex(-1);
+      focusedPathRef.current = null;
+      return;
+    }
+
+    if (focusedPathRef.current) {
+      const existingIdx = rows.findIndex((r) => r.entry.path === focusedPathRef.current);
+      if (existingIdx >= 0) {
+        if (existingIdx !== focusedIndex) {
+          setFocusedIndex(existingIdx);
+        }
+        return;
+      }
+    }
+
+    if (focusedIndex < 0 || focusedIndex >= rows.length) {
+      const nextIdx = focusedIndex < 0 ? 0 : rows.length - 1;
+      setFocusedIndex(nextIdx);
+      focusedPathRef.current = rows[nextIdx]?.entry.path ?? null;
+    } else {
+      focusedPathRef.current = rows[focusedIndex]?.entry.path ?? null;
+    }
+  }, [focusedIndex, rows]);
 
   const entryByPath = useMemo(() => {
     const map = new Map<string, FileEntry>();
@@ -68,6 +98,7 @@ export function useExplorerSelection({ rootPath, rows }: UseExplorerSelectionPar
   const handleRowSelect = useCallback(
     (index: number, entry: FileEntry, modifiers: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => {
       setFocusedIndex(index);
+      focusedPathRef.current = entry.path;
       if (modifiers.shiftKey && anchorIndex >= 0) {
         selectRange(anchorIndex, index);
       } else if (modifiers.ctrlKey || modifiers.metaKey) {
@@ -93,6 +124,7 @@ export function useExplorerSelection({ rootPath, rows }: UseExplorerSelectionPar
       const row = rows[clamped];
       if (!row) return;
       setFocusedIndex(clamped);
+      focusedPathRef.current = row.entry.path;
       if (extendRange && anchorIndex >= 0) {
         selectRange(anchorIndex, clamped);
       } else {

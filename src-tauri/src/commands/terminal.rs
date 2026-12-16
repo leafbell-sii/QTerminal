@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use qterminal_core::TerminalManager;
 use qterminal_protocol::{
-    AppError, AppErrorCode, AppResult, PtyStreamEvent, ShellProfile,
-    TerminalFormatDropPathsResponse, TerminalSpawnRequest, TerminalSpawnResponse,
-    TerminalSyncCdResponse,
+    AppError, AppErrorCode, AppResult, BackgroundTerminalDto, PtyStreamEvent, ShellProfile,
+    TerminalAttachResponse, TerminalFormatDropPathsResponse, TerminalSpawnRequest,
+    TerminalSpawnResponse, TerminalSyncCdResponse,
 };
 use tauri::ipc::Channel;
 use tauri::State;
@@ -45,6 +45,57 @@ pub async fn terminal_spawn(
 }
 
 #[tauri::command]
+pub async fn terminal_list_sessions(
+    state: State<'_, AppState>,
+) -> AppResult<Vec<BackgroundTerminalDto>> {
+    run_blocking(state.terminal_manager.clone(), |mgr| mgr.list_sessions()).await
+}
+
+#[tauri::command]
+pub async fn terminal_attach(
+    state: State<'_, AppState>,
+    session_id: String,
+    on_event: Channel<PtyStreamEvent>,
+) -> AppResult<TerminalAttachResponse> {
+    let sink = Arc::new(move |evt: PtyStreamEvent| {
+        let _ = on_event.send(evt);
+    });
+    run_blocking(state.terminal_manager.clone(), move |mgr| {
+        mgr.attach(&session_id, sink)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn terminal_detach(state: State<'_, AppState>, session_id: String) -> AppResult<()> {
+    state.terminal_manager.detach(&session_id)
+}
+
+#[tauri::command]
+pub async fn terminal_popout_wt(
+    state: State<'_, AppState>,
+    session_id: String,
+    title: Option<String>,
+) -> AppResult<()> {
+    run_blocking(state.terminal_manager.clone(), move |mgr| {
+        mgr.popout_to_windows_terminal(&session_id, title.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn terminal_update_binding(
+    state: State<'_, AppState>,
+    session_id: String,
+    pane_id: Option<String>,
+    tab_id: Option<String>,
+) -> AppResult<()> {
+    state
+        .terminal_manager
+        .update_binding(&session_id, pane_id.as_deref(), tab_id.as_deref())
+}
+
+#[tauri::command]
 pub fn terminal_write(
     state: State<'_, AppState>,
     session_ids: Vec<String>,
@@ -66,6 +117,11 @@ pub fn terminal_resize(
 #[tauri::command]
 pub fn terminal_kill(state: State<'_, AppState>, session_id: String) -> AppResult<()> {
     state.terminal_manager.kill(&session_id)
+}
+
+#[tauri::command]
+pub async fn terminal_kill_all(state: State<'_, AppState>) -> AppResult<u32> {
+    run_blocking(state.terminal_manager.clone(), |mgr| mgr.kill_all()).await
 }
 
 #[tauri::command]

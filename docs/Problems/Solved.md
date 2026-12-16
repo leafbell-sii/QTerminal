@@ -101,3 +101,77 @@
 	3. 안전한 외부 링크(`http://`, `https://`) 클릭 시 OS 기본 브라우저 연동 — 충족 (`InlineFileViewer.test.tsx` `onOpenExternal` 호출 및 Rust `fs_adapter::tests::resolve_open_target_preserves_http_urls_and_normalizes_local_paths` 통과)
 - extra: 완료 기준 외 추가 개선 사항
 	1. 없음
+
+### 프로그램 종료 시 백그라운드 터미널이 모두 강제종료되는 문제
+- date: 12/11, 12/11
+- content: 일반 ConPTY 세션을 `QTerminal.exe` 프로세스와 분리된 경량 영속 데몬(`qterminal-pty-daemon.exe`)으로 이관하여 앱 종료 후에도 백그라운드 터미널과 추적 상태가 유지되도록 개선
+	1. 신규 크레이트 `crates/qterminal-pty-daemon`(보호 DACL Named Pipe 서버, `data_dir` 해시 기반 Named Mutex 단일 인스턴스, 세션별 256KB UTF-8 안전 `OutputRingBuffer` + 분리 상태 OSC 추적, Win32 Job Object 프로세스 트리 완전 종료, 무세션 유예 자동 종료) 및 `qterminal-infra::DaemonPipeTransport` 구현.
+	2. `qterminal-core::TerminalManager`에 `PersistentPtyTransportPort`(`list_sessions`, `attach`, `detach`, `update_binding`, `kill_all`, `has_active_elevated_sessions`) 연동 및 `src-tauri` IPC·사이드카 번들링(`build.rs`, `tauri.conf.json`, `scripts/package-release.ps1`) 반영.
+	3. 앱 재실행 시 `reconcilePersistedSessions`로 `session.json` 탭에 자동 재바인딩(`terminal_attach` 링버퍼 리플레이)하고, 미매칭/분리(`Detached`) 세션은 `BackgroundTerminalsModal`에서 조회·재연결·직접 종료 가능하도록 구현.
+	4. 프리셋 적용(`preset.apply`) 시 워크스페이스 탭에 바인딩된 세션만 정리하고 이미 분리된(`Detached`) 세션은 추적 리스트에 유지하여 사용자가 직접 종료·관리할 수 있도록 반영.
+- goal: 다음 기준 모두 충족
+	1. 백그라운드 터미널 종료는 단축키, 탭 종료 등의 수단으로 종료 가능하게 함 — 충족 (탭 `×` / `Ctrl+Shift+W`, 신규 전용 단축키 `Ctrl+Shift+K`(`terminal.killActive`), `keepAliveOnSwitch` off 전환 종료 지원)
+	2. 백그라운드 터미널 추적 리스트에 사용자가 접근하여 직접 종료 가능하게 함 — 충족 (`BackgroundTerminalsModal`: 하단 상태 바 클릭 / `Ctrl+Shift+M` / 커맨드 팔레트 접근, 개별 이동·재연결·종료 및 전체 종료 지원, `BackgroundTerminalsModal.test.tsx` 통과)
+	3. 프로그램이 꺼져도 백그라운드 터미널 추적은 지속되어야 함 — 충족 (`daemon_persistence_integration.rs`에서 클라이언트 완전 해제 후 재접속·세션 생존 확인·링버퍼 리플레이·명시적 종료 검증 통과, `terminal.test.ts` `reconcilePersistedSessions` 단위 테스트 통과)
+- extra: 완료 기준 외 추가 개선 사항
+	1. 관리자(UAC) 터미널(`qterminal-elevated-helper`) 실행 중 창 닫기 시 보안상 함께 종료됨을 안내하는 확인 다이얼로그(`ElevatedCloseConfirmModal`) 추가(일반 백그라운드 터미널만 실행 중일 때는 확인 없이 즉시 닫히고 데몬에서 유지).
+	2. 창 종료 직전 `beforeunload` 세션 즉시 저장 플러시 및 `terminal:sessions-changed` 실시간 상태 바/분리 세션 강조 배지 반영.
+
+### 새 탭 버튼 위치에 대한 불편
+- date: 12/11, 12/11
+- content: `.qt-pane-tabbar__tabs`의 `flex: 1` 속성 때문에 `+` 버튼이 패널 우측 끝으로 밀리던 레이아웃을 브라우저 형식으로 수정
+	1. `src/features/layout/layout.css`에서 `.qt-pane-tabbar__tabs`를 `flex: 0 1 auto; min-width: 0; overflow-x: auto;`로 변경하여 탭이 적을 때는 마지막 탭 바로 오른쪽에 `+` 버튼이 위치하고, 탭이 넘칠 때는 탭 목록만 가로 스크롤되며 `+` 버튼이 탭 스트립 끝에 고정되도록 개선.
+	2. `src/features/layout/PaneTabBar.tsx`에서 `role="tablist"`를 `.qt-pane-tabbar__tabs`로 정리하고 `+`/`×` 버튼에 `onMouseDown={(e) => e.preventDefault()}`를 추가.
+- goal: 완료 기준 충족
+	1. 새 탭 버튼을 마지막 탭의 오른쪽으로 둘 것(브라우저 형식) — 충족 (`PaneTabBar.test.tsx` DOM 순서·ARIA·mousedown 포커스 방지 검증 통과)
+- extra: 완료 기준 외 추가 개선 사항
+	1. `+`/`×` 버튼 클릭 시 버튼에 포커스가 남지 않도록 `mousedown` 기본 동작 차단 추가.
+
+### 필터 입력 백스페이스 오류
+- date: 12/11, 12/11
+- content: 필터 바 오픈 시 포커스가 `.qt-explorer` 컨테이너에 남아 `Backspace`가 상위 폴더 이동으로 처리되던 오류를 수정하고, `Ctrl+Alt+F` 명시적 필터 활성화로 전환
+	1. `ExplorerPane.tsx`의 type-ahead(단일 문자 즉시 필터 오픈) 분기를 제거하고, `explorer.openFilter`(`Control+Alt+KeyF`, `explorer` 컨텍스트, 기존 단축키 및 `TERMINAL_RESERVED_SIGNALS`와 충돌 0건 확인) 커맨드를 `commandRegistry` 및 `explorerStore.filterFocusRequest`에 연결.
+	2. `ExplorerFilterBar.tsx`를 분리하고, `filterOpen` 커밋 직후 `useEffect`에서 `filterInputRef.current.focus()` + `select()`를 보장하여 `activeEl === container` 조기 return으로 포커스가 누락되던 근본 원인 해결.
+	3. 필터 `<input>`의 `onKeyDown`에서 `e.stopPropagation()`으로 `Backspace` 및 편집 키의 상위 전파를 차단하고 `Esc` 시 필터 초기화 및 탐색기 포커스 복귀.
+- goal: 다음 기준 모두 충족
+	1. 백스페이스가 입력에 정상적 반영 — 충족 (`ExplorerFocus.test.tsx`에서 필터 `<input>` 자동 포커스 및 `Backspace` 입력 시 상위 폴더 미이동 검증 통과)
+	2. 필터 입력 기능은 입력에 바로 반응하지 않고, `ctrl + alt + f`에 반응하여 입력창이 뜨고 자동 포커스 — 충족 (`keybindingRouter.test.ts`에서 `explorer` 컨텍스트 전용 `Ctrl+Alt+F` 매칭 검증, `ExplorerFocus.test.tsx`에서 일반 문자 미반응·`Ctrl+Alt+F` 오픈 및 자동 포커스 검증 통과)
+- extra: 완료 기준 외 추가 개선 사항
+	1. `ExplorerFilterBar.tsx` 모듈 분리 및 필터 바 우측 닫기(`✕`) 버튼 추가.
+
+### 터미널 포커스 이동 시 TUI 새로고침 및 강제 상단 스크롤 현상
+- date: 12/13, 12/13
+- content: 같은 화면 내 패널 간 포커스 이동(`Alt+방향키`/클릭) 및 탭/세션 전환 시 `agy` 등 TUI가 새로고침되거나 위로 강제 스크롤되던 복합 원인 3건을 일괄 수정
+	1. `src/features/layout/layout.css`에서 `.qt-pane`(`border: 1px`) ↔ `.qt-pane--focused`(`border: 2px`) 전환 시 뷰포트가 ±2px 변하던 레이아웃 시프트를 제거하고, `border-color` + `::after` 1px 내부 오버레이로 0px 시프트 포커스 강조로 전환.
+	2. `src/features/terminal/TerminalInstancePool.ts` 및 `TerminalPane.tsx`에서 `lastSentSize` 기반 리사이즈 중복 차단, `proposeDimensions()` 사전 비교, `ResizeObserver` 0/동일 픽셀 스킵, `focus()` 멱등화, 그리고 `detach()`/`mount()` 간 `viewportY`/`wasAtBottom` 스크롤 스냅샷·복원 구현.
+	3. Rust 백엔드 3개 트랜스포트(`qterminal-pty-daemon/src/session_host.rs`, `qterminal-infra/src/terminal/local_conpty.rs`, `qterminal-elevated-helper/src/pty_host.rs`)에도 `last_size` 동일 크기 ConPTY `resize()` 중복 억제 적용.
+- goal: 다음 기준 모두 충족
+	1. 포커스 테두리 변경 시 뷰포트 레이아웃 시프트 0px 보장 — 충족 (`layout.css` `border` 두께 고정 + `::after` 오버레이)
+	2. FE(`TerminalInstancePool`) 및 BE(daemon/local/elevated PTY) 양단에서 동일 `(cols, rows)` resize 중복 호출 차단 — 충족 (`TerminalInstancePool.test.ts` 동일 크기 반복 `fit()`/재마운트 시 `onResize` 0회 검증 + Rust 3개 호스트 반영 및 워크스페이스 클리피/테스트 통과)
+	3. `detach()`/`mount()` 시 스크롤 위치 보존 및 `focus()` 멱등화 + 회귀 테스트 추가 — 충족 (`TerminalInstancePool.test.ts` `scrollToBottom`/`scrollToLine` 복원 및 중복 `focus()` 1회 제한 검증 통과)
+- extra: 완료 기준 외 추가 개선 사항
+	1. 없음 (함께 요청된 분할 템플릿 22종 및 루트 내 즐겨찾기 기능은 별도 기능 개선으로 구현).
+
+### v0.2.0 NSIS 설치 시 `qterminal-pty-daemon` 실행/잠금으로 설치 중단
+- date: 12/13, 12/13
+- content: 기존 QTerminal 설치본 위에 v0.2.0 NSIS 인스톨러(`QTerminal_0.2.0_x64-setup.exe`)를 실행할 때 백그라운드 영속 데몬(`qterminal-pty-daemon.exe`)이 실행 상태로 바이너리를 잠가 설치가 중단되던 문제 수정
+	1. `src-tauri/nsis/hooks.nsh`에 `NSIS_HOOK_PREINSTALL` 및 `NSIS_HOOK_PREUNINSTALL` 훅을 추가하여, 설치/제거 직전에 `qterminal.exe` 종료 확인 후 `qterminal-pty-daemon.exe`를 콘솔 창 노출 없이(`nsExec::ExecToStack` + `taskkill /F /T`) 종료하고 `CheckIfAppIsRunning`으로 `qterminal-pty-daemon.exe` 및 `qterminal-elevated-helper.exe` 파일 잠금 해제를 검증하도록 보강.
+	2. `src-tauri/tauri.conf.json`의 `bundle.windows.nsis.installerHooks`에 `"nsis/hooks.nsh"` 연결.
+- goal: 다음 기준 모두 충족
+	1. `src-tauri/nsis/hooks.nsh` 훅 추가 및 `tauri.conf.json` 연결 — 충족 (`target/release/nsis/x64/installer.nsi` 40행 `!include "...\src-tauri\nsis\hooks.nsh"` 및 `makensis` 무경고 컴파일 확인)
+	2. `QTerminal_0.2.0_x64-setup.exe` 재빌드 및 `dist-release/0.2.0v/` 갱신 — 충족 (`QTerminal_0.2.0_x64-setup.exe` `3.08 MiB` 갱신 완료)
+- extra: 완료 기준 외 추가 개선 사항
+	1. 관리자 헬퍼(`qterminal-elevated-helper.exe`) 실행 중 설치/제거 시에도 사전 잠금 확인(`CheckIfAppIsRunning`)이 동작하도록 함께 보호.
+
+### 특정 TUI(`agy`, `claude code`, `neovim` 등) 진입 시 탭/세션 리스트 터미널 이름 미변경 오류
+- date: 2026-12-16, 2026-12-16
+- content: PowerShell/Bash/CMD 터미널에서 `agy`, `claude`, `nvim` 등 TUI 앱 진입 시 탭 제목과 세션 리스트의 터미널 이름이 변경되지 않던 4가지 복합 원인을 수정
+	1. `crates/qterminal-infra/src/terminal/shell_init.rs`에서 PowerShell `-Command` 시점에 `PSReadLine`이 아직 미로드 상태여서 `Enter` 훅이 등록되지 않던 문제를 수정 — `global:prompt` 최초 호출 시 지연 바인딩(`__qterminal_bind_psreadline`)하고 PowerShell/Git Bash/WSL 모두 표준 `OSC 633;E;<cmd>` + `OSC 133;C`를 방출하도록 개선.
+	2. `crates/qterminal-core/src/terminal/osc_parser.rs`에 `OscEvent::CommandLine` (`OSC 633;E`) 파서를 추가하고, `title_tracker.rs`에서 `on_user_input`의 CSI/SS3 이스케이프 시퀀스(방향키·브래킷 붙여넣기) 소비, `C:\...\nvim.exe`·`C:\...\agy.exe`·`C:\path\file - NVIM` 등 Windows 경로형 TUI 타이틀 정규화, 실행 중 `command_title`이 ConPTY 기본 타이틀이나 폴더명 OSC 타이틀에 덮어씌워지지 않도록 분리 보존.
+	3. `src/stores/terminalStore.ts`의 `syncFromBackendSessions`에서 `dto.title ?? null`로 백엔드 초기화(`None`)를 정확히 반영하도록 수정하고, `BackgroundTerminalsModal.tsx`에도 감지된 세션 타이틀을 표시.
+- goal: 다음 기준 모두 충족
+	1. PowerShell/Git Bash/WSL에서 `OSC 633;E` 및 `OSC 133;C` 안정 방출·파싱 — 충족 (`osc_parser::tests::parses_osc_633_e_command_line` 및 `shell_init` 테스트 통과)
+	2. `agy`, `claude`, `nvim`, CSI 입력, ConPTY 경로 타이틀, 프롬프트 복귀 회귀 테스트 통과 — 충족 (`title_tracker` 4종 단위 테스트 및 `SessionListPane.test.tsx` 회귀 테스트 통과)
+- extra: 완료 기준 외 추가 개선 사항
+	1. `btop`, `htop`, `yazi`, `k9s`, `helix`, `lazygit` 등 주요 TUI 앱 정규화 매핑 함께 추가.
+	2. 함께 요청된 **백그라운드 터미널 Windows Terminal(`wt.exe`) 실시간 핸드오프 기능**(`qterminal-pty-daemon --attach-console` Raw VT 콘솔 브릿지 + `terminal_popout_wt` + `PaneHeader`/`PaneContextMenu`/`SessionListPane`/`BackgroundTerminalsModal` `↗ WT` 버튼)을 병행 구현.

@@ -1,6 +1,7 @@
-import { Fragment, useMemo } from 'react';
+import { Fragment, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import {
   parseMarkdown,
+  splitTextWithSearchHighlights,
   type MarkdownBlock,
   type MarkdownInline,
   type MarkdownListBlock,
@@ -9,30 +10,78 @@ import {
 interface MarkdownPreviewProps {
   source: string;
   onOpenExternal?: (url: string) => void;
+  searchQuery?: string;
+  caseSensitive?: boolean;
+  activeMatchIndex?: number;
+  onMatchCountChange?: (count: number) => void;
+}
+
+interface SearchRenderCtx {
+  query: string;
+  caseSensitive: boolean;
+  activeMatchIndex: number;
+  counter: { count: number };
+}
+
+function renderHighlightedText(
+  text: string,
+  keyPrefix: string,
+  search?: SearchRenderCtx,
+): ReactNode {
+  if (!search || !search.query) {
+    return text;
+  }
+  const segments = splitTextWithSearchHighlights(
+    text,
+    search.query,
+    search.caseSensitive,
+    search.counter,
+  );
+  if (segments.length === 1 && segments[0]?.matchIndex === null) {
+    return text;
+  }
+  return segments.map((seg, i) => {
+    if (seg.matchIndex === null) {
+      return <Fragment key={`${keyPrefix}-t-${i}`}>{seg.text}</Fragment>;
+    }
+    const isActive = seg.matchIndex === search.activeMatchIndex;
+    return (
+      <mark
+        key={`${keyPrefix}-m-${seg.matchIndex}`}
+        data-match-idx={seg.matchIndex}
+        className={`qt-md-mark ${isActive ? 'qt-md-mark--active' : ''}`}
+      >
+        {seg.text}
+      </mark>
+    );
+  });
 }
 
 function renderInline(
   nodes: readonly MarkdownInline[],
   keyPrefix: string,
   onOpenExternal?: (url: string) => void,
+  search?: SearchRenderCtx,
 ) {
   return nodes.map((node, idx) => {
     const key = `${keyPrefix}-${idx}`;
     switch (node.type) {
       case 'text':
-        return <Fragment key={key}>{node.value}</Fragment>;
+        return <Fragment key={key}>{renderHighlightedText(node.value, key, search)}</Fragment>;
       case 'code':
         return (
           <code key={key} className="qt-md-inline-code">
-            {node.value}
+            {renderHighlightedText(node.value, key, search)}
           </code>
         );
       case 'strong':
-        return <strong key={key}>{renderInline(node.children, key, onOpenExternal)}</strong>;
+        return (
+          <strong key={key}>{renderInline(node.children, key, onOpenExternal, search)}</strong>
+        );
       case 'em':
-        return <em key={key}>{renderInline(node.children, key, onOpenExternal)}</em>;
+        return <em key={key}>{renderInline(node.children, key, onOpenExternal, search)}</em>;
       case 'del':
-        return <del key={key}>{renderInline(node.children, key, onOpenExternal)}</del>;
+        return <del key={key}>{renderInline(node.children, key, onOpenExternal, search)}</del>;
       case 'link':
         return (
           <a
@@ -48,7 +97,7 @@ function renderInline(
               }
             }}
           >
-            {node.text}
+            {renderHighlightedText(node.text, key, search)}
           </a>
         );
       case 'image':
@@ -69,6 +118,7 @@ function renderListBlock(
   block: MarkdownListBlock,
   key: string,
   onOpenExternal?: (url: string) => void,
+  search?: SearchRenderCtx,
 ) {
   const ListTag = block.ordered ? 'ol' : 'ul';
   return (
@@ -85,16 +135,16 @@ function renderListBlock(
               <div className="qt-md-task__row">
                 <input type="checkbox" checked={item.checked} readOnly tabIndex={-1} />
                 <span className="qt-md-text">
-                  {renderInline(item.children, itemKey, onOpenExternal)}
+                  {renderInline(item.children, itemKey, onOpenExternal, search)}
                 </span>
               </div>
             ) : (
               <span className="qt-md-text">
-                {renderInline(item.children, itemKey, onOpenExternal)}
+                {renderInline(item.children, itemKey, onOpenExternal, search)}
               </span>
             )}
             {item.subLists.map((sub, subIdx) =>
-              renderListBlock(sub, `${itemKey}-sub-${subIdx}`, onOpenExternal),
+              renderListBlock(sub, `${itemKey}-sub-${subIdx}`, onOpenExternal, search),
             )}
           </li>
         );
@@ -107,21 +157,22 @@ function renderBlock(
   block: MarkdownBlock,
   idx: number,
   onOpenExternal?: (url: string) => void,
+  search?: SearchRenderCtx,
 ) {
   const key = `b-${idx}`;
   switch (block.type) {
     case 'heading': {
       const Tag = `h${block.level}` as const;
-      return <Tag key={key}>{renderInline(block.children, key, onOpenExternal)}</Tag>;
+      return <Tag key={key}>{renderInline(block.children, key, onOpenExternal, search)}</Tag>;
     }
     case 'paragraph':
-      return <p key={key}>{renderInline(block.children, key, onOpenExternal)}</p>;
+      return <p key={key}>{renderInline(block.children, key, onOpenExternal, search)}</p>;
     case 'code':
       return (
         <div key={key} className="qt-md-codeblock">
           {block.language && <span className="qt-md-codeblock__lang">{block.language}</span>}
           <pre>
-            <code>{block.code}</code>
+            <code>{renderHighlightedText(block.code, `${key}-code`, search)}</code>
           </pre>
         </div>
       );
@@ -129,12 +180,14 @@ function renderBlock(
       return (
         <blockquote key={key}>
           {block.lines.map((line, i) => (
-            <p key={`${key}-q-${i}`}>{renderInline(line, `${key}-q-${i}`, onOpenExternal)}</p>
+            <p key={`${key}-q-${i}`}>
+              {renderInline(line, `${key}-q-${i}`, onOpenExternal, search)}
+            </p>
           ))}
         </blockquote>
       );
     case 'list':
-      return renderListBlock(block, key, onOpenExternal);
+      return renderListBlock(block, key, onOpenExternal, search);
     case 'table':
       return (
         <div key={key} className="qt-md-table-wrap">
@@ -145,7 +198,7 @@ function renderBlock(
                   const align = block.alignments[cIdx] ?? undefined;
                   return (
                     <th key={`${key}-th-${cIdx}`} style={align ? { textAlign: align } : undefined}>
-                      {renderInline(cell, `${key}-th-${cIdx}`, onOpenExternal)}
+                      {renderInline(cell, `${key}-th-${cIdx}`, onOpenExternal, search)}
                     </th>
                   );
                 })}
@@ -161,7 +214,7 @@ function renderBlock(
                         key={`${key}-td-${rIdx}-${cIdx}`}
                         style={align ? { textAlign: align } : undefined}
                       >
-                        {renderInline(cell, `${key}-td-${rIdx}-${cIdx}`, onOpenExternal)}
+                        {renderInline(cell, `${key}-td-${rIdx}-${cIdx}`, onOpenExternal, search)}
                       </td>
                     );
                   })}
@@ -176,12 +229,50 @@ function renderBlock(
   }
 }
 
-export function MarkdownPreview({ source, onOpenExternal }: MarkdownPreviewProps) {
+export function MarkdownPreview({
+  source,
+  onOpenExternal,
+  searchQuery = '',
+  caseSensitive = false,
+  activeMatchIndex = -1,
+  onMatchCountChange,
+}: MarkdownPreviewProps) {
+  const articleRef = useRef<HTMLElement | null>(null);
   const blocks = useMemo(() => parseMarkdown(source), [source]);
 
+  const { rendered, matchCount } = useMemo(() => {
+    const searchCtx: SearchRenderCtx | undefined = searchQuery
+      ? {
+          query: searchQuery,
+          caseSensitive,
+          activeMatchIndex,
+          counter: { count: 0 },
+        }
+      : undefined;
+    const nodes = blocks.map((block, idx) => renderBlock(block, idx, onOpenExternal, searchCtx));
+    return {
+      rendered: nodes,
+      matchCount: searchCtx?.counter.count ?? 0,
+    };
+  }, [activeMatchIndex, blocks, caseSensitive, onOpenExternal, searchQuery]);
+
+  useEffect(() => {
+    onMatchCountChange?.(matchCount);
+  }, [matchCount, onMatchCountChange]);
+
+  useEffect(() => {
+    if (!searchQuery || activeMatchIndex < 0) return;
+    const el = articleRef.current?.querySelector<HTMLElement>(
+      `[data-match-idx="${activeMatchIndex}"]`,
+    );
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ block: 'center', behavior: 'auto' });
+    }
+  }, [activeMatchIndex, searchQuery]);
+
   return (
-    <article className="qt-md-preview">
-      {blocks.map((block, idx) => renderBlock(block, idx, onOpenExternal))}
+    <article ref={articleRef} className="qt-md-preview">
+      {rendered}
     </article>
   );
 }

@@ -59,6 +59,10 @@ export function deriveActiveContexts(target: EventTarget | null): Set<ShortcutCo
     return contexts;
   }
 
+  if (target instanceof HTMLElement && target.closest('.qt-viewer')) {
+    return contexts;
+  }
+
   const layout = useLayoutStore.getState();
   const focusedPane = layout.panes[layout.focusedPaneId];
   const activeTab = getActiveTab(focusedPane);

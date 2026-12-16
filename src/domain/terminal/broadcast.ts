@@ -32,7 +32,7 @@ export function resolveBroadcastTargets(
       continue;
     }
     const pane = panes[paneId];
-    if (!pane) {
+    if (!pane || pane.kind === 'session_list') {
       continue;
     }
     const activeTab = pane.tabs.find((tab) => tab.id === pane.activeTabId) ?? pane.tabs[0];

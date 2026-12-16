@@ -1,7 +1,7 @@
 use qterminal_protocol::{
     AppResult, BatchOpResult, ClipboardFileEffect, ClipboardFiles, ConflictPolicy,
-    CreateItemResult, DirListing, DriveInfo, ExternalDragResult, FileContentDto, RenameItemResult,
-    WriteFileResult,
+    CreateItemResult, DirListing, DriveInfo, ExternalDragResult, FileContentDto, GitDirStatusDto,
+    KnownFoldersDto, RenameItemResult, WriteFileResult,
 };
 
 pub trait FileSystemPort: Send + Sync {
@@ -47,6 +47,24 @@ pub trait IconPort: Send + Sync {
     fn get_icon_png(&self, icon_key: &str, size: u32) -> AppResult<Vec<u8>>;
 }
 
+pub trait ThumbnailPort: Send + Sync {
+    fn get_thumbnail_png(
+        &self,
+        path: &str,
+        size: u32,
+        mtime_ms: i64,
+        file_size: u64,
+    ) -> AppResult<Vec<u8>>;
+}
+
 pub trait ExternalDragPort: Send + Sync {
     fn start_drag(&self, paths: &[String]) -> AppResult<ExternalDragResult>;
+}
+
+pub trait KnownFoldersPort: Send + Sync {
+    fn get_known_folders(&self) -> KnownFoldersDto;
+}
+
+pub trait GitStatusPort: Send + Sync {
+    fn get_dir_status(&self, path: &str) -> AppResult<GitDirStatusDto>;
 }

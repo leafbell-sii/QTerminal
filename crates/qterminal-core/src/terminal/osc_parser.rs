@@ -10,7 +10,36 @@ pub enum OscEvent {
         win_path: String,
         source: CwdChangeSource,
     },
-    PromptState(PromptState),
+    PromptStart,
+    PromptInputStart,
+    CommandLine {
+        command: String,
+    },
+    CommandStart,
+    CommandFinished {
+        exit_code: Option<i32>,
+    },
+    Notification {
+        title: Option<String>,
+        body: String,
+    },
+    TitleChanged {
+        title: String,
+    },
+    Bell,
+}
+
+impl OscEvent {
+    /// Maps shell integration markers (`OSC 133;A/B/C/D`) to the coarse `PromptState`.
+    pub fn prompt_state(&self) -> Option<PromptState> {
+        match self {
+            Self::PromptStart | Self::PromptInputStart | Self::CommandFinished { .. } => {
+                Some(PromptState::Idle)
+            }
+            Self::CommandStart => Some(PromptState::Executing),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,7 +50,8 @@ enum ParserState {
     OscEscape,
 }
 
-/// Chunk-boundary-safe OSC stream parser for `OSC 9;9`, `OSC 7`, and `OSC 133`.
+/// Chunk-boundary-safe OSC & BEL stream parser for:
+/// `OSC 9;9`, `OSC 7`, `OSC 133;A/B/C/D`, `OSC 9;<msg>`, `OSC 777;notify`, `OSC 99`, and standalone `BEL`.
 pub struct OscStreamParser {
     state: ParserState,
     buffer: Vec<u8>,
@@ -45,6 +75,8 @@ impl OscStreamParser {
                 ParserState::Ground => {
                     if b == 0x1b {
                         self.state = ParserState::Escape;
+                    } else if b == 0x07 {
+                        events.push(OscEvent::Bell);
                     }
                 }
                 ParserState::Escape => {
@@ -106,7 +138,14 @@ impl OscStreamParser {
             return None;
         }
 
-        // OSC 9;9;<path> (Windows Terminal / PowerShell / CMD / Git Bash)
+        // OSC 0;<title> or OSC 2;<title> (Terminal window/tab title)
+        if let Some(title) = text.strip_prefix("0;").or_else(|| text.strip_prefix("2;")) {
+            return Some(OscEvent::TitleChanged {
+                title: title.trim().to_string(),
+            });
+        }
+
+        // OSC 9;9;<path> (Windows Terminal / PowerShell / CMD / Git Bash CWD)
         if let Some(raw_path) = text.strip_prefix("9;9;") {
             let unquoted = strip_matching_quotes(raw_path.trim());
             if unquoted.is_empty() {
@@ -123,6 +162,61 @@ impl OscStreamParser {
             });
         }
 
+        // OSC 9;4;... is ConEmu/WT progress bar — do not treat as notification.
+        if text.starts_with("9;4;") || text == "9;4" {
+            return None;
+        }
+
+        // OSC 9;<message> (ConEmu / iTerm2 / Claude / Codex notification)
+        if let Some(msg) = text.strip_prefix("9;") {
+            let body = msg.trim();
+            if !body.is_empty() {
+                return Some(OscEvent::Notification {
+                    title: None,
+                    body: body.to_string(),
+                });
+            }
+            return None;
+        }
+
+        // OSC 777;notify;<title>;<body>
+        if let Some(rest) = text.strip_prefix("777;notify;") {
+            let (title, body) = match rest.split_once(';') {
+                Some((t, b)) => (t.trim(), b.trim()),
+                None => ("", rest.trim()),
+            };
+            if !title.is_empty() || !body.is_empty() {
+                return Some(OscEvent::Notification {
+                    title: if title.is_empty() {
+                        None
+                    } else {
+                        Some(title.to_string())
+                    },
+                    body: if body.is_empty() {
+                        title.to_string()
+                    } else {
+                        body.to_string()
+                    },
+                });
+            }
+            return None;
+        }
+
+        // OSC 99;<metadata>;<payload> (Kitty notification protocol, basic text payload)
+        if let Some(rest) = text.strip_prefix("99;") {
+            let payload = match rest.split_once(';') {
+                Some((_, p)) => p.trim(),
+                None => rest.trim(),
+            };
+            if !payload.is_empty() {
+                return Some(OscEvent::Notification {
+                    title: None,
+                    body: payload.to_string(),
+                });
+            }
+            return None;
+        }
+
         // OSC 7;file://<host>/<path> (WSL / POSIX shells)
         if let Some(raw_uri) = text.strip_prefix("7;") {
             let win_path = self.parse_osc7_uri(raw_uri.trim())?;
@@ -132,15 +226,33 @@ impl OscStreamParser {
             });
         }
 
+        // OSC 633;E;<command>[;<nonce>] (VS Code / QTerminal shell integration command line)
+        if let Some(rest) = text.strip_prefix("633;E;") {
+            let cmd = rest.split(';').next().unwrap_or(rest).trim();
+            if !cmd.is_empty() {
+                return Some(OscEvent::CommandLine {
+                    command: cmd.to_string(),
+                });
+            }
+            return None;
+        }
+
         // OSC 133;<marker>[;params] (Shell integration prompt/execution state)
         if let Some(rest) = text.strip_prefix("133;") {
             let marker = rest.as_bytes().first().copied()?;
-            let state = match marker {
-                b'A' | b'B' | b'D' => PromptState::Idle,
-                b'C' => PromptState::Executing,
-                _ => return None,
+            return match marker {
+                b'A' => Some(OscEvent::PromptStart),
+                b'B' => Some(OscEvent::PromptInputStart),
+                b'C' => Some(OscEvent::CommandStart),
+                b'D' => {
+                    let exit_code = rest
+                        .strip_prefix("D;")
+                        .and_then(|tail| tail.split(';').next())
+                        .and_then(|num| num.trim().parse::<i32>().ok());
+                    Some(OscEvent::CommandFinished { exit_code })
+                }
+                _ => None,
             };
-            return Some(OscEvent::PromptState(state));
         }
 
         None
@@ -151,13 +263,11 @@ impl OscStreamParser {
             .strip_prefix("file://")
             .or_else(|| uri.strip_prefix("FILE://"))?;
 
-        // Format: <host>/<path> (host may be empty, e.g. `file:///C:/Users`)
         let slash_idx = after_scheme.find('/')?;
         let host = &after_scheme[..slash_idx];
         let encoded_path = &after_scheme[slash_idx..];
         let decoded_path = percent_decode(encoded_path);
 
-        // Special QTerminal WSL convention: `file://wsl/<distro>/home/user`
         if host.eq_ignore_ascii_case("wsl") {
             let trimmed = decoded_path.trim_start_matches('/');
             if let Some((distro, linux_rest)) = trimmed.split_once('/') {
@@ -170,7 +280,6 @@ impl OscStreamParser {
             return None;
         }
 
-        // Windows drive URI: `/C:/Users/foo` -> `C:\Users\foo`
         let bytes = decoded_path.as_bytes();
         if bytes.len() >= 3
             && bytes[0] == b'/'
@@ -180,7 +289,6 @@ impl OscStreamParser {
             return Some(decoded_path[1..].replace('/', r"\"));
         }
 
-        // Otherwise treat as WSL Linux path using profile's distro (or host if distro missing).
         let distro = self.wsl_distro.as_deref();
         WslPathTranslator::wsl_to_win(&decoded_path, distro)
     }
@@ -259,7 +367,6 @@ mod tests {
     fn parses_osc_9_9_with_bel_and_st_across_chunk_boundaries() {
         let mut parser = OscStreamParser::new(None);
 
-        // Split `\x1b]9;9;"C:\Projects\api"\x07` across 3 chunks
         assert!(parser.push(b"hello \x1b").is_empty());
         assert!(parser.push(b"]9;9;\"C:\\Proj").is_empty());
         let events = parser.push(b"ects\\api\"\x07world");
@@ -271,7 +378,6 @@ mod tests {
             }]
         );
 
-        // ST terminator (`ESC \`) split right between ESC and backslash
         assert!(parser.push(b"\x1b]9;9;D:\\Data\x1b").is_empty());
         let events = parser.push(b"\\prompt>");
         assert_eq!(
@@ -287,8 +393,8 @@ mod tests {
     fn parses_osc_7_for_wsl_and_percent_encoded_utf8() {
         let mut parser = OscStreamParser::new(Some("Ubuntu".to_string()));
 
-        // QTerminal WSL convention with spaces and Korean UTF-8
-        let events = parser.push(b"\x1b]7;file://wsl/Ubuntu/home/dev/my%20app/%ED%95%9C%EA%B8%80\x07");
+        let events =
+            parser.push(b"\x1b]7;file://wsl/Ubuntu/home/dev/my%20app/%ED%95%9C%EA%B8%80\x07");
         assert_eq!(
             events,
             vec![OscEvent::CwdChanged {
@@ -297,7 +403,6 @@ mod tests {
             }]
         );
 
-        // WSL /mnt/c path
         let events = parser.push(b"\x1b]7;file://wsl/Ubuntu/mnt/c/Work%20Dir\x07");
         assert_eq!(
             events,
@@ -311,14 +416,77 @@ mod tests {
     #[test]
     fn parses_osc_133_prompt_and_execution_states() {
         let mut parser = OscStreamParser::new(None);
-        let events = parser.push(b"\x1b]133;A\x07PS> \x1b]133;B\x07npm dev\x1b]133;C\x07output\x1b]133;D;0\x07");
+        let events = parser
+            .push(b"\x1b]133;A\x07PS> \x1b]133;B\x07npm dev\x1b]133;C\x07output\x1b]133;D;42\x07");
         assert_eq!(
             events,
             vec![
-                OscEvent::PromptState(PromptState::Idle),
-                OscEvent::PromptState(PromptState::Idle),
-                OscEvent::PromptState(PromptState::Executing),
-                OscEvent::PromptState(PromptState::Idle),
+                OscEvent::PromptStart,
+                OscEvent::PromptInputStart,
+                OscEvent::CommandStart,
+                OscEvent::CommandFinished { exit_code: Some(42) },
+            ]
+        );
+        assert_eq!(events[0].prompt_state(), Some(PromptState::Idle));
+        assert_eq!(events[2].prompt_state(), Some(PromptState::Executing));
+        assert_eq!(events[3].prompt_state(), Some(PromptState::Idle));
+    }
+
+    #[test]
+    fn parses_osc_0_and_2_titles_across_chunks() {
+        let mut parser = OscStreamParser::new(None);
+        assert!(parser.push(b"\x1b]0;Clau").is_empty());
+        let events = parser.push(b"de Code\x07\x1b]2;Antigravity\x1b\\");
+        assert_eq!(
+            events,
+            vec![
+                OscEvent::TitleChanged {
+                    title: "Claude Code".to_string(),
+                },
+                OscEvent::TitleChanged {
+                    title: "Antigravity".to_string(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_osc_633_e_command_line() {
+        let mut parser = OscStreamParser::new(None);
+        let events = parser.push(b"\x1b]633;E;nvim src/main.rs\x07\x1b]133;C\x07");
+        assert_eq!(
+            events,
+            vec![
+                OscEvent::CommandLine {
+                    command: "nvim src/main.rs".to_string(),
+                },
+                OscEvent::CommandStart,
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_osc_9_777_99_and_standalone_bel_without_confusing_progress_or_terminators() {
+        let mut parser = OscStreamParser::new(None);
+        let events = parser.push(
+            b"\x1b]9;4;1;50\x07\x1b]9;Build done\x07\x1b]777;notify;Claude;Turn finished\x07\x1b]99;i=1;Task ready\x1b\\\x07",
+        );
+        assert_eq!(
+            events,
+            vec![
+                OscEvent::Notification {
+                    title: None,
+                    body: "Build done".to_string(),
+                },
+                OscEvent::Notification {
+                    title: Some("Claude".to_string()),
+                    body: "Turn finished".to_string(),
+                },
+                OscEvent::Notification {
+                    title: None,
+                    body: "Task ready".to_string(),
+                },
+                OscEvent::Bell,
             ]
         );
     }

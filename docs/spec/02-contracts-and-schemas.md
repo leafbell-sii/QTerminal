@@ -244,11 +244,11 @@ pub enum HelperResponse {
 * **원자적 쓰기(Atomic Write)**: 모든 JSON 저장은 `<file>.tmp.<pid>`에 기록 + `sync_all()` 후 `rename`으로 교체하여 전원 차단/크래시 시 파일 손상을 방지합니다.
 * **마이그레이션 파이프라인**: 모든 파일은 최상위 `schemaVersion: number`를 가집니다. 로드 시 `currentVersion`보다 낮으면 `qterminal-core::schema::migrate()`가 원본을 `.bak.v<N>`으로 백업한 뒤 순수 함수 체인으로 업그레이드합니다.
 
-### 4.2 `settings.json` (`schemaVersion: 1`)
+### 4.2 `settings.json` (`schemaVersion: 2`)
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "locale": "ko",
   "theme": "dark",
   "uiDensity": "compact",
@@ -266,9 +266,17 @@ pub enum HelperResponse {
     "foldersFirst": true,
     "enableFileColorCoding": true,
     "favorites": [
-      { "label": "Desktop", "path": "%USERPROFILE%\\Desktop" },
-      { "label": "Downloads", "path": "%USERPROFILE%\\Downloads" }
-    ]
+      { "type": "bookmark", "id": "fav-desktop", "label": "Desktop", "path": "%USERPROFILE%\\Desktop" },
+      { "type": "bookmark", "id": "fav-downloads", "label": "Downloads", "path": "%USERPROFILE%\\Downloads" },
+      {
+        "type": "folder",
+        "id": "fld-work",
+        "name": "Work",
+        "children": []
+      }
+    ],
+    "prioritizePinnedItems": true,
+    "pinnedItemsByDir": {}
   },
   "terminal": {
     "defaultShellProfileId": "auto:pwsh",
@@ -411,18 +419,25 @@ pub enum HelperResponse {
 }
 ```
 
-### 4.6 `session.json` (`schemaVersion: 1`)
+### 4.6 `session.json` (`schemaVersion: 2`)
 
-창 상태 및 마지막 워크스페이스 레이아웃/패널 스냅샷을 500ms 디바운스로 자동 저장합니다 (`settings.startup.restoreLastSession == true`일 때 복원).
+창 상태 및 모든 워크스페이스 세션 탭(`workspaces[]`) 스냅샷을 500ms 디바운스로 자동 저장합니다 (`settings.startup.restoreLastSession == true`일 때 복원, v1 단일 세션은 자동 마이그레이션).
 
 ```json
 {
-  "schemaVersion": 1,
-  "activePresetId": "fullstack-dev",
-  "activePaneId": "pane-1",
-  "zoomedPaneId": null,
-  "window": { "width": 1440, "height": 900, "x": 120, "y": 80, "maximized": false },
-  "layout": { "type": "leaf", "paneId": "pane-1" },
-  "panes": {}
+  "schemaVersion": 2,
+  "activeWorkspaceId": "ws-1",
+  "workspaces": [
+    {
+      "id": "ws-1",
+      "name": "세션 1",
+      "activePresetId": "fullstack-dev",
+      "activePaneId": "pane-1",
+      "zoomedPaneId": null,
+      "layout": { "type": "leaf", "paneId": "pane-1" },
+      "panes": {}
+    }
+  ],
+  "window": { "width": 1440, "height": 900, "x": 120, "y": 80, "maximized": false }
 }
 ```

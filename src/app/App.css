@@ -93,6 +93,20 @@
   min-height: 0;
   display: flex;
   overflow: hidden;
+  position: relative;
+}
+
+.app-workspace__layer {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  width: 100%;
+  height: 100%;
+}
+
+.app-workspace__layer--hidden {
+  display: none;
 }
 
 .app-statusbar {
@@ -112,6 +126,29 @@
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.app-statusbar__btn {
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.app-statusbar__btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.app-statusbar__btn--highlight {
+  color: var(--status-elevated);
+  border-color: var(--status-elevated);
+  background: var(--status-elevated-bg);
+  font-weight: 600;
 }
 
 .app-notice-banner {
@@ -138,4 +175,66 @@
   cursor: pointer;
   font-size: 12px;
   padding: 2px 6px;
+}
+
+.qt-tab-notify-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-info);
+  flex-shrink: 0;
+}
+
+.qt-ws-tab__awake {
+  font-size: 11px;
+  line-height: 1;
+  color: var(--status-warning);
+  flex-shrink: 0;
+}
+
+.app-statusbar__btn--awake {
+  color: var(--status-warning);
+  border-color: var(--status-warning);
+  background: var(--status-elevated-bg);
+}
+
+.app-terminal-toast {
+  position: fixed;
+  right: 12px;
+  bottom: 30px;
+  z-index: 90;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 320px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-focus);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+}
+
+.app-terminal-toast__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+}
+
+.app-terminal-toast__title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.app-terminal-toast__desc {
+  font-size: 11px;
+  color: var(--text-secondary);
 }

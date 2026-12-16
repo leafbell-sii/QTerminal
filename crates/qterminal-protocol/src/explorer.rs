@@ -193,6 +193,21 @@ pub struct ExternalDragResult {
     pub effect: ExternalDragEffect,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct KnownFoldersDto {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub downloads: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub desktop: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub documents: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -202,6 +217,44 @@ pub struct WriteFileResult {
     pub bytes_written: u64,
     #[ts(type = "number")]
     pub modified_ms: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum GitFileStatus {
+    Modified,
+    Added,
+    Deleted,
+    Renamed,
+    Untracked,
+    Conflicted,
+    Ignored,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct GitStatusEntry {
+    pub path: String,
+    pub status: GitFileStatus,
+    pub staged: bool,
+    pub unstaged: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct GitDirStatusDto {
+    pub is_repo: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub repo_root: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub branch: Option<String>,
+    #[serde(default)]
+    pub entries: Vec<GitStatusEntry>,
 }
 
 #[cfg(test)]
@@ -227,5 +280,21 @@ mod tests {
         assert_eq!(json["modifiedMs"], 1_700_000_000_000_i64);
         assert_eq!(json["kind"], "file");
         assert_eq!(json["iconKey"], "ext:rs");
+
+        let git = GitDirStatusDto {
+            is_repo: true,
+            repo_root: Some(r"C:\repo".to_string()),
+            branch: Some("main".to_string()),
+            entries: vec![GitStatusEntry {
+                path: r"C:\repo\src\main.rs".to_string(),
+                status: GitFileStatus::Modified,
+                staged: false,
+                unstaged: true,
+            }],
+        };
+        let git_json = serde_json::to_value(&git).unwrap();
+        assert_eq!(git_json["isRepo"], true);
+        assert_eq!(git_json["repoRoot"], r"C:\repo");
+        assert_eq!(git_json["entries"][0]["status"], "modified");
     }
 }

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FileEntry } from '@/contracts/generated';
 import {
-  addFavorite,
   adjustColorForTheme,
   buildFlattenedTreeRows,
   deduplicateAncestorPaths,
@@ -14,16 +13,17 @@ import {
   isPathFavorited,
   isValidExplorerDropTarget,
   matchFileColor,
-  moveFavorite,
+  moveFavoriteNode,
   naturalCompare,
   normalizeFavoritePath,
   parseBreadcrumbs,
-  removeFavorite,
+  removeFavoriteNode,
   resolveCreateTargetDir,
   resolveDragTargetOutcome,
   resolveExplorerDropOperation,
   sortFileEntries,
-  updateFavorite,
+  updateFavoriteNode,
+  upsertBookmark,
   validateWindowsFilename,
 } from './index';
 
@@ -237,27 +237,37 @@ describe('explorer domain', () => {
     expect(deriveFavoriteLabel('C:\\Users\\dev\\Projects\\')).toBe('Projects');
     expect(deriveFavoriteLabel('D:\\')).toBe('D:');
 
-    let list = addFavorite([], { label: 'Projects', path: 'C:\\Projects\\' });
-    expect(list).toEqual([{ label: 'Projects', path: 'C:\\Projects' }]);
+    let list = upsertBookmark([], null, { id: 'f1', label: 'Projects', path: 'C:\\Projects\\' });
+    expect(list).toEqual([
+      { type: 'bookmark', id: 'f1', label: 'Projects', path: 'C:\\Projects' },
+    ]);
     expect(isPathFavorited(list, 'c:/projects')).toBe(true);
 
     // Adding same path updates existing label instead of duplicating.
-    list = addFavorite(list, { label: 'My Projects', path: 'c:\\projects' });
+    list = upsertBookmark(list, null, { label: 'My Projects', path: 'c:\\projects' });
     expect(list).toHaveLength(1);
-    expect(list[0]?.label).toBe('My Projects');
+    expect(list[0]?.type === 'bookmark' && list[0].label).toBe('My Projects');
 
-    list = addFavorite(list, { label: '', path: 'D:\\Docs' });
-    expect(list[1]).toEqual({ label: 'Docs', path: 'D:\\Docs' });
+    list = upsertBookmark(list, null, { id: 'f2', label: '', path: 'D:\\Docs' });
+    expect(list[1]).toEqual({ type: 'bookmark', id: 'f2', label: 'Docs', path: 'D:\\Docs' });
 
-    list = moveFavorite(list, 1, 0);
-    expect(list.map((f) => f.label)).toEqual(['Docs', 'My Projects']);
+    list = moveFavoriteNode(list, 'f2', null, 0);
+    expect(list.map((f) => (f.type === 'bookmark' ? f.label : f.name))).toEqual([
+      'Docs',
+      'My Projects',
+    ]);
 
-    list = updateFavorite(list, 0, { label: 'Documents', path: 'D:\\Documents' });
-    expect(list[0]).toEqual({ label: 'Documents', path: 'D:\\Documents' });
+    list = updateFavoriteNode(list, 'f2', { label: 'Documents', path: 'D:\\Documents' });
+    expect(list[0]).toEqual({
+      type: 'bookmark',
+      id: 'f2',
+      label: 'Documents',
+      path: 'D:\\Documents',
+    });
 
-    list = removeFavorite(list, 0);
+    list = removeFavoriteNode(list, 'f2');
     expect(list).toHaveLength(1);
-    expect(list[0]?.label).toBe('My Projects');
+    expect(list[0]?.type === 'bookmark' && list[0].label).toBe('My Projects');
   });
 
   it('resolves right-click create target directory for folders, nested files, root files, and empty space', () => {

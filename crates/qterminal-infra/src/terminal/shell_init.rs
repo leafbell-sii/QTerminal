@@ -8,8 +8,28 @@ const PWSH_INIT_SCRIPT: &str = r#"# QTerminal non-invasive shell integration (Po
 if (-not $global:__qterminal_orig_prompt) {
     $global:__qterminal_orig_prompt = $function:prompt
 }
+function global:__qterminal_bind_psreadline {
+    if ($global:__qterminal_psrl_bound) { return }
+    if (Get-Module -Name PSReadLine -ErrorAction SilentlyContinue) {
+        $global:__qterminal_psrl_bound = $true
+        Set-PSReadLineKeyHandler -Key Enter -ScriptBlock {
+            $line = $null
+            $cursor = $null
+            [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$cursor)
+            if (-not [string]::IsNullOrWhiteSpace($line)) {
+                $clean = ($line -replace '[\x00-\x1f;]', ' ').Trim()
+                if ($clean.Length -gt 200) { $clean = $clean.Substring(0, 200) }
+                [Console]::Write("$([char]27)]633;E;$clean$([char]7)$([char]27)]133;C$([char]7)")
+            }
+            [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine()
+        }
+    }
+}
 function global:prompt {
-    $lastExit = $LASTEXITCODE
+    $cmdOk = $?
+    $nativeExit = $LASTEXITCODE
+    $lastExit = if ($cmdOk) { 0 } elseif ($nativeExit -and $nativeExit -ne 0) { $nativeExit } else { 1 }
+    __qterminal_bind_psreadline
     $esc = [char]27
     $bel = [char]7
     $cwd = $ExecutionContext.SessionState.Path.CurrentLocation.ProviderPath
@@ -20,26 +40,32 @@ function global:prompt {
         $out += "PS $cwd> "
     }
     $out += "$esc]133;B$bel"
-    $global:LASTEXITCODE = $lastExit
+    $global:LASTEXITCODE = $nativeExit
     return $out
 }
-if (Get-Module -Name PSReadLine -ErrorAction SilentlyContinue) {
-    Set-PSReadLineKeyHandler -Key Enter -ScriptBlock {
-        [Console]::Write("$([char]27)]133;C$([char]7)")
-        [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine()
-    }
-}
+__qterminal_bind_psreadline
 "#;
 
 const GIT_BASH_INIT_SCRIPT: &str = r#"# QTerminal non-invasive shell integration (Git Bash)
 [ -f "$HOME/.bash_profile" ] && . "$HOME/.bash_profile"
 [ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"
 
+__qterminal_in_prompt=1
 __qterminal_preexec() {
-    printf '\033]133;C\007'
+    if [ "${__qterminal_in_prompt:-0}" = "1" ]; then
+        return
+    fi
+    case "$BASH_COMMAND" in
+        __qterminal_precmd*|"$PROMPT_COMMAND") return ;;
+    esac
+    __qterminal_in_prompt=1
+    local cmd="${BASH_COMMAND//$'\n'/ }"
+    cmd="${cmd//;/ }"
+    printf '\033]633;E;%s\007\033]133;C\007' "${cmd:0:200}"
 }
 __qterminal_precmd() {
     local status=$?
+    __qterminal_in_prompt=1
     local win_pwd=""
     if command -v cygpath >/dev/null 2>&1; then
         win_pwd="$(cygpath -w "$PWD")"
@@ -47,6 +73,7 @@ __qterminal_precmd() {
         win_pwd="$PWD"
     fi
     printf '\033]133;D;%s\007\033]9;9;"%s"\007\033]133;A\007' "$status" "$win_pwd"
+    __qterminal_in_prompt=0
 }
 if [[ "$PROMPT_COMMAND" != *"__qterminal_precmd"* ]]; then
     PROMPT_COMMAND="__qterminal_precmd${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
@@ -73,15 +100,27 @@ __qterminal_urlencode() {
     printf '%s' "$out"
 }
 
+__qterminal_in_prompt=1
 __qterminal_preexec() {
-    printf '\033]133;C\007'
+    if [ "${__qterminal_in_prompt:-0}" = "1" ]; then
+        return
+    fi
+    case "$BASH_COMMAND" in
+        __qterminal_precmd*|"$PROMPT_COMMAND") return ;;
+    esac
+    __qterminal_in_prompt=1
+    local cmd="${BASH_COMMAND//$'\n'/ }"
+    cmd="${cmd//;/ }"
+    printf '\033]633;E;%s\007\033]133;C\007' "${cmd:0:200}"
 }
 __qterminal_precmd() {
     local status=$?
+    __qterminal_in_prompt=1
     local distro="${QTERMINAL_WSL_DISTRO:-${WSL_DISTRO_NAME:-Ubuntu}}"
     local encoded
     encoded="$(__qterminal_urlencode "$PWD")"
     printf '\033]133;D;%s\007\033]7;file://wsl/%s%s\007\033]133;A\007' "$status" "$distro" "$encoded"
+    __qterminal_in_prompt=0
 }
 if [[ "$PROMPT_COMMAND" != *"__qterminal_precmd"* ]]; then
     PROMPT_COMMAND="__qterminal_precmd${PROMPT_COMMAND:+;$PROMPT_COMMAND}"

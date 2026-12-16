@@ -1,15 +1,36 @@
+use std::sync::Arc;
+
 use tauri::http::{header, Response, StatusCode};
-use tauri::Manager;
+use tauri::{Manager, UriSchemeResponder};
 
 use crate::state::AppState;
 
 pub const ICON_PROTOCOL_SCHEME: &str = "qt-icon";
 
-pub fn handle_icon_request<R: tauri::Runtime>(
+pub fn handle_icon_request_async<R: tauri::Runtime>(
     ctx: tauri::UriSchemeContext<'_, R>,
     request: tauri::http::Request<Vec<u8>>,
+    responder: UriSchemeResponder,
+) {
+    let uri = request.uri().clone();
+    let path_segment = uri.path().to_string();
+    let query = uri.query().unwrap_or("").to_string();
+    let explorer_service = Arc::clone(&ctx.app_handle().state::<AppState>().explorer_service);
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let response = if path_segment.starts_with("/thumb") {
+            handle_thumb_query(&explorer_service, &query)
+        } else {
+            handle_icon_query(&explorer_service, &query)
+        };
+        responder.respond(response);
+    });
+}
+
+fn handle_icon_query(
+    explorer_service: &qterminal_core::ExplorerService,
+    query: &str,
 ) -> Response<Vec<u8>> {
-    let query = request.uri().query().unwrap_or("");
     let mut icon_key = String::new();
     let mut size: u32 = 16;
 
@@ -31,8 +52,7 @@ pub fn handle_icon_request<R: tauri::Runtime>(
         return error_response(StatusCode::BAD_REQUEST, b"missing icon key");
     }
 
-    let state = ctx.app_handle().state::<AppState>();
-    match state.explorer_service.get_icon_png(&icon_key, size) {
+    match explorer_service.get_icon_png(&icon_key, size) {
         Ok(png_bytes) => Response::builder()
             .status(StatusCode::OK)
             .header(header::CONTENT_TYPE, "image/png")
@@ -40,6 +60,54 @@ pub fn handle_icon_request<R: tauri::Runtime>(
             .body(png_bytes)
             .unwrap_or_else(|_| Response::new(Vec::new())),
         Err(_) => error_response(StatusCode::NOT_FOUND, b"icon not found"),
+    }
+}
+
+fn handle_thumb_query(
+    explorer_service: &qterminal_core::ExplorerService,
+    query: &str,
+) -> Response<Vec<u8>> {
+    let mut file_path = String::new();
+    let mut size: u32 = 96;
+    let mut mtime_ms: i64 = 0;
+    let mut file_size: u64 = 0;
+
+    for pair in query.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            match k {
+                "path" => file_path = percent_decode(v),
+                "size" => {
+                    if let Ok(parsed) = v.parse::<u32>() {
+                        size = parsed;
+                    }
+                }
+                "mtime" => {
+                    if let Ok(parsed) = v.parse::<i64>() {
+                        mtime_ms = parsed;
+                    }
+                }
+                "fsize" => {
+                    if let Ok(parsed) = v.parse::<u64>() {
+                        file_size = parsed;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    if file_path.is_empty() {
+        return error_response(StatusCode::BAD_REQUEST, b"missing thumbnail path");
+    }
+
+    match explorer_service.get_thumbnail_png(&file_path, size, mtime_ms, file_size) {
+        Ok(png_bytes) => Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, "image/png")
+            .header(header::CACHE_CONTROL, "public, max-age=86400, immutable")
+            .body(png_bytes)
+            .unwrap_or_else(|_| Response::new(Vec::new())),
+        Err(_) => error_response(StatusCode::NOT_FOUND, b"thumbnail not found"),
     }
 }
 

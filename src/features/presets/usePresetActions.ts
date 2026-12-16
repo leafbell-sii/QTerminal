@@ -47,6 +47,7 @@ export function usePresetActions(t: Translator, onKillAllTerminals?: () => void)
       useLayoutStore.getState().restoreWorkspaceSnapshot({
         root: nextRoot,
         panes: nextPanes,
+        activePresetId: preset.id,
       });
       usePresetStore.getState().setActivePresetId(preset.id);
 

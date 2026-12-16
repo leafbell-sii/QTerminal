@@ -3,6 +3,8 @@ export type TabId = string;
 
 export type PaneViewMode = 'explorer' | 'terminal';
 
+export type PaneKind = 'normal' | 'session_list';
+
 export type SplitDirection = 'horizontal' | 'vertical';
 
 export type FocusDirection = 'up' | 'down' | 'left' | 'right';
@@ -11,12 +13,30 @@ export type LayoutTemplateId =
   | 'single'
   | 'dual_horizontal'
   | 'dual_vertical'
+  | 'triple_columns'
+  | 'triple_rows'
   | 'triple_left2_right1'
   | 'triple_left1_right2'
   | 'triple_top2_bottom1'
   | 'triple_top1_bottom2'
-  | 'triple_columns'
-  | 'quad_2x2';
+  | 'quad_2x2'
+  | 'quad_columns'
+  | 'quad_rows'
+  | 'quad_left1_right3_rows'
+  | 'quad_left3_rows_right1'
+  | 'quad_top1_bottom3_cols'
+  | 'quad_top3_cols_bottom1'
+  | 'quad_cols3_left_split'
+  | 'quad_cols3_mid_split'
+  | 'quad_cols3_right_split'
+  | 'quad_rows3_top_split'
+  | 'quad_rows3_mid_split'
+  | 'quad_rows3_bottom_split';
+
+export interface LayoutTemplateGroup {
+  paneCount: 1 | 2 | 3 | 4;
+  templates: readonly LayoutTemplateId[];
+}
 
 export type LayoutNode =
   | {
@@ -54,10 +74,12 @@ export interface PaneTab {
   pendingSyncPath: string | null;
   startupCommand?: string | null;
   startupCommandWaitForPrompt?: boolean;
+  customTitle?: string | null;
 }
 
 export interface PaneState {
   id: PaneId;
+  kind?: PaneKind;
   tabs: PaneTab[];
   activeTabId: TabId;
 }

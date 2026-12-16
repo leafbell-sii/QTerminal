@@ -32,7 +32,11 @@ export function clampRatioWithMinPixels(
   if (minByPixels >= 0.5) {
     return DEFAULT_SPLIT_RATIO;
   }
-  return clampRatio(ratio, Math.max(MIN_SPLIT_RATIO, minByPixels), Math.min(MAX_SPLIT_RATIO, 1 - minByPixels));
+  return clampRatio(
+    ratio,
+    Math.max(MIN_SPLIT_RATIO, minByPixels),
+    Math.min(MAX_SPLIT_RATIO, 1 - minByPixels),
+  );
 }
 
 /**
@@ -152,4 +156,68 @@ export function removePane(node: LayoutNode, targetPaneId: PaneId): LayoutNode |
     first: nextFirst,
     second: nextSecond,
   };
+}
+
+/**
+ * Generates a unique pane ID (`pane-N`) not present in the provided set of IDs.
+ */
+export function nextUniquePaneId(existingIds: Iterable<PaneId>): PaneId {
+  const used = new Set(existingIds);
+  let idx = 1;
+  while (used.has(`pane-${idx}`)) {
+    idx += 1;
+  }
+  return `pane-${idx}`;
+}
+
+function collectSplitIds(node: LayoutNode, out: Set<string>): void {
+  if (node.type === 'leaf') return;
+  out.add(node.id);
+  collectSplitIds(node.first, out);
+  collectSplitIds(node.second, out);
+}
+
+/**
+ * Generates a unique split node ID (`split-N`) not present in the layout tree.
+ */
+export function nextUniqueSplitId(root: LayoutNode): string {
+  const used = new Set<string>();
+  collectSplitIds(root, used);
+  let idx = 1;
+  while (used.has(`split-${idx}`)) {
+    idx += 1;
+  }
+  return `split-${idx}`;
+}
+
+function findSiblingFirstPane(node: LayoutNode, targetPaneId: PaneId): PaneId | null {
+  if (node.type === 'leaf') {
+    return null;
+  }
+  if (node.first.type === 'leaf' && node.first.paneId === targetPaneId) {
+    return collectPaneIds(node.second)[0] ?? null;
+  }
+  if (node.second.type === 'leaf' && node.second.paneId === targetPaneId) {
+    return collectPaneIds(node.first)[0] ?? null;
+  }
+  return (
+    findSiblingFirstPane(node.first, targetPaneId) ??
+    findSiblingFirstPane(node.second, targetPaneId)
+  );
+}
+
+/**
+ * Picks the most natural fallback pane to focus after `removingPaneId` is closed:
+ * prefers the immediate sibling subtree's first pane, falling back to the first remaining pane.
+ */
+export function findFallbackFocusPaneId(
+  root: LayoutNode,
+  removingPaneId: PaneId,
+): PaneId | null {
+  const sibling = findSiblingFirstPane(root, removingPaneId);
+  if (sibling) {
+    return sibling;
+  }
+  const remaining = collectPaneIds(root).filter((id) => id !== removingPaneId);
+  return remaining[0] ?? null;
 }

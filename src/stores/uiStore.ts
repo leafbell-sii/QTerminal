@@ -7,6 +7,9 @@ export type ActiveModalKind =
   | 'settings'
   | 'preset_editor'
   | 'untrusted_startup'
+  | 'background_terminals'
+  | 'confirm_close_elevated'
+  | 'close_workspace'
   | null;
 
 export interface NoticeBanner {
@@ -38,12 +41,14 @@ export interface ExternalDropHover {
 
 export interface UiStoreState {
   activeModal: ActiveModalKind;
+  pendingCloseWorkspaceId: string | null;
   shellMenuPaneId: PaneId | null;
   activeFileDrag: ActiveFileDrag | null;
   externalDropHover: ExternalDropHover;
   noticeBanner: NoticeBanner | null;
 
   openModal: (modal: Exclude<ActiveModalKind, null>) => void;
+  openCloseWorkspaceModal: (workspaceId: string) => void;
   closeModal: () => void;
   toggleShellMenu: (paneId: PaneId) => void;
   closeShellMenu: () => void;
@@ -55,13 +60,21 @@ export interface UiStoreState {
 
 export const useUiStore = create<UiStoreState>((set) => ({
   activeModal: null,
+  pendingCloseWorkspaceId: null,
   shellMenuPaneId: null,
   activeFileDrag: null,
   externalDropHover: { paneId: null, folderRowPath: null },
   noticeBanner: null,
 
   openModal: (modal) => set({ activeModal: modal, shellMenuPaneId: null }),
-  closeModal: () => set({ activeModal: null, shellMenuPaneId: null }),
+  openCloseWorkspaceModal: (workspaceId) =>
+    set({
+      activeModal: 'close_workspace',
+      pendingCloseWorkspaceId: workspaceId,
+      shellMenuPaneId: null,
+    }),
+  closeModal: () =>
+    set({ activeModal: null, pendingCloseWorkspaceId: null, shellMenuPaneId: null }),
   toggleShellMenu: (paneId) =>
     set((state) => ({
       shellMenuPaneId: state.shellMenuPaneId === paneId ? null : paneId,

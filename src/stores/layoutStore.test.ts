@@ -88,4 +88,40 @@ describe('stores/layoutStore', () => {
     useLayoutStore.getState().cycleTab('prev', 'pane-1');
     expect(useLayoutStore.getState().panes['pane-1']?.activeTabId).toBe(tabs[2]?.id);
   });
+
+  it('dynamically splits panes horizontally/vertically, closes panes with fallback focus, and protects last pane', () => {
+    const store = useLayoutStore.getState();
+    store.applyTemplate('dual_horizontal');
+    store.setTabPath('pane-2', 'D:\\Projects');
+
+    const created = useLayoutStore.getState().splitPane('vertical', 'pane-2');
+    expect(created).toBe('pane-5');
+    expect(useLayoutStore.getState().focusedPaneId).toBe('pane-5');
+    expect(getActiveTab(useLayoutStore.getState().panes['pane-5'])?.path).toBe('D:\\Projects');
+
+    // Close the newly created pane -> focus falls back to sibling pane-2
+    expect(useLayoutStore.getState().closePane('pane-5')).toBe(true);
+    expect(useLayoutStore.getState().panes['pane-5']).toBeUndefined();
+    expect(useLayoutStore.getState().focusedPaneId).toBe('pane-2');
+
+    // Close pane-2 -> only pane-1 remains
+    expect(useLayoutStore.getState().closePane('pane-2')).toBe(true);
+    expect(useLayoutStore.getState().focusedPaneId).toBe('pane-1');
+
+    // Closing the last remaining pane must be rejected
+    expect(useLayoutStore.getState().closePane('pane-1')).toBe(false);
+    expect(useLayoutStore.getState().panes['pane-1']).toBeDefined();
+  });
+
+  it('switches a pane to session_list mode while preserving its tabs for restoration', () => {
+    const store = useLayoutStore.getState();
+    store.setTabPath('pane-2', 'D:\\KeepMe');
+    store.setPaneKind('session_list', 'pane-2');
+    expect(useLayoutStore.getState().panes['pane-2']?.kind).toBe('session_list');
+    expect(getActiveTab(useLayoutStore.getState().panes['pane-2'])?.path).toBe('D:\\KeepMe');
+
+    useLayoutStore.getState().setPaneKind('normal', 'pane-2');
+    expect(useLayoutStore.getState().panes['pane-2']?.kind).toBe('normal');
+    expect(getActiveTab(useLayoutStore.getState().panes['pane-2'])?.path).toBe('D:\\KeepMe');
+  });
 });

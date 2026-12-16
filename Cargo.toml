@@ -5,11 +5,12 @@ members = [
   "crates/qterminal-core",
   "crates/qterminal-infra",
   "crates/qterminal-elevated-helper",
+  "crates/qterminal-pty-daemon",
   "src-tauri",
 ]
 
 [workspace.package]
-version = "0.1.2"
+version = "0.2.1"
 edition = "2021"
 license = "MIT"
 
@@ -30,6 +31,8 @@ base64 = "0.22"
 tempfile = "3"
 windows-core = "0.62"
 windows = { version = "0.62", features = [
+  "Data_Xml_Dom",
+  "UI_Notifications",
   "Win32_Foundation",
   "Win32_Globalization",
   "Win32_Graphics_Gdi",
@@ -38,11 +41,14 @@ windows = { version = "0.62", features = [
   "Win32_Security_Cryptography",
   "Win32_Storage_FileSystem",
   "Win32_System_Com",
+  "Win32_System_Console",
   "Win32_System_DataExchange",
   "Win32_System_IO",
+  "Win32_System_JobObjects",
   "Win32_System_Memory",
   "Win32_System_Ole",
   "Win32_System_Pipes",
+  "Win32_System_Power",
   "Win32_System_Registry",
   "Win32_System_SystemServices",
   "Win32_System_Threading",

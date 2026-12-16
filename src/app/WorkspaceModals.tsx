@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from 'react';
-import { buildSessionFromWorkspace } from '@/domain/presets';
+import { buildSessionFromWorkspaces } from '@/domain/presets';
+import { findTabForSession } from '@/domain/terminal';
 import {
   CommandPaletteModal,
   PresetEditorModal,
@@ -7,7 +8,12 @@ import {
   usePresetActions,
 } from '@/features/presets';
 import { SettingsModal } from '@/features/settings';
-import { terminalPool } from '@/features/terminal';
+import {
+  BackgroundTerminalsModal,
+  ElevatedCloseConfirmModal,
+  terminalPool,
+} from '@/features/terminal';
+import { CloseWorkspaceModal } from '@/features/workspace';
 import { useBackendApi, useIsLiveBackend } from '@/shared/backend/useBackend';
 import type { Translator } from '@/shared/i18n';
 import { useLayoutStore } from '@/stores/layoutStore';
@@ -24,9 +30,15 @@ export function WorkspaceModals({ t }: WorkspaceModalsProps) {
   const isLiveBackend = useIsLiveBackend();
   const hydrated = useSettingsStore((s) => s.hydrated);
 
-  const killAllTerminals = useCallback(() => {
+  // On preset.apply: clean up workspace-bound terminal sessions while keeping
+  // detached background terminals alive so the user can manage them in the tracker.
+  const killBoundWorkspaceTerminals = useCallback(() => {
+    const panes = useLayoutStore.getState().panes;
     const sessions = Object.keys(useTerminalStore.getState().sessions);
     for (const sessionId of sessions) {
+      if (findTabForSession(panes, sessionId) === null) {
+        continue;
+      }
       if (isLiveBackend) {
         void api.terminalKill(sessionId).catch(() => {});
       }
@@ -43,7 +55,26 @@ export function WorkspaceModals({ t }: WorkspaceModalsProps) {
     savePreset,
     deletePreset,
     stopTrackedProcess,
-  } = usePresetActions(t, killAllTerminals);
+  } = usePresetActions(t, killBoundWorkspaceTerminals);
+
+  const saveSessionNow = useCallback(() => {
+    if (!isLiveBackend || !hydrated) return;
+    const layout = useLayoutStore.getState();
+    const snapshot = buildSessionFromWorkspaces({
+      activeWorkspaceId: layout.activeWorkspaceId,
+      workspaces: layout.workspaces,
+      // Window geometry is persisted exclusively by Rust in window-state.json;
+      // keep a schema-valid neutral placeholder in session.json for v2 compatibility.
+      windowBounds: {
+        width: 1440,
+        height: 900,
+        x: 120,
+        y: 80,
+        maximized: false,
+      },
+    });
+    void api.sessionSave(snapshot).catch(() => {});
+  }, [api, hydrated, isLiveBackend]);
 
   // 500ms debounced session.json auto-save whenever layout or activePresetId changes.
   useEffect(() => {
@@ -55,25 +86,7 @@ export function WorkspaceModals({ t }: WorkspaceModalsProps) {
       if (timer !== null) {
         window.clearTimeout(timer);
       }
-      timer = window.setTimeout(() => {
-        const layout = useLayoutStore.getState();
-        const activePresetId = usePresetStore.getState().activePresetId;
-        const snapshot = buildSessionFromWorkspace({
-          activePresetId,
-          activePaneId: layout.focusedPaneId,
-          zoomedPaneId: layout.zoomedPaneId,
-          root: layout.root,
-          panes: layout.panes,
-          windowBounds: {
-            width: window.innerWidth,
-            height: window.innerHeight,
-            x: window.screenX,
-            y: window.screenY,
-            maximized: false,
-          },
-        });
-        void api.sessionSave(snapshot).catch(() => {});
-      }, 500);
+      timer = window.setTimeout(saveSessionNow, 500);
     };
 
     const unsubLayout = useLayoutStore.subscribe(scheduleSave);
@@ -82,15 +95,17 @@ export function WorkspaceModals({ t }: WorkspaceModalsProps) {
         scheduleSave();
       }
     });
+    window.addEventListener('beforeunload', saveSessionNow);
 
     return () => {
       if (timer !== null) {
         window.clearTimeout(timer);
       }
+      window.removeEventListener('beforeunload', saveSessionNow);
       unsubLayout();
       unsubPreset();
     };
-  }, [api, hydrated, isLiveBackend]);
+  }, [api, hydrated, isLiveBackend, saveSessionNow]);
 
   return (
     <>
@@ -111,6 +126,13 @@ export function WorkspaceModals({ t }: WorkspaceModalsProps) {
         onConfirm={(preset, opts) => void executeApplyPreset(preset, opts)}
       />
       <SettingsModal t={t} />
+      <BackgroundTerminalsModal t={t} />
+      <ElevatedCloseConfirmModal t={t} />
+      <CloseWorkspaceModal
+        t={t}
+        onDestroyTerminalPoolSession={(id) => terminalPool.destroy(id)}
+        onDetachTerminalPoolSession={(id) => terminalPool.detach(id)}
+      />
     </>
   );
 }

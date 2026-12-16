@@ -12,8 +12,8 @@
 * **정렬**:
   * 기본: `foldersFirst = true`, 자연수 정렬(Natural Sort: `file2.txt` < `file10.txt`, 대소문자 비구분).
   * 지원 컬럼: `이름(Name)`, `크기(Size)`, `유형/확장자(Ext)`, `수정일(Modified)`.
-* **빠른 필터(Type-ahead)**:
-  * 탐색기 목록 포커스 상태에서 수정키 없이 문자 입력 시 패널 하단에 경량 인라인 필터 바가 열리며 즉시 부분 일치 필터링합니다. `Esc`로 필터 해제 및 목록 포커스 복귀.
+* **빠른 필터 (`Ctrl + Alt + F`)**:
+  * 탐색기 컨텍스트에서 `Ctrl + Alt + F`(`Control+Alt+KeyF`) 입력 시 패널 하단에 경량 인라인 필터 바가 열리고 자동 포커스되어 부분 일치 필터링합니다(일반 문자 입력에 바로 반응하지 않음). `Backspace` 등 편집 키는 필터 입력창에 격리되며, `Esc` 또는 닫기 버튼으로 필터 해제 및 목록 포커스 복귀.
 * **경로 바(Address Bar) & 히스토리**:
   * 브레드크럼 클릭으로 상위 경로 즉시 이동, 빈 공간 클릭 또는 `Ctrl+L`로 직접 경로 입력 모드 전환(Windows 환경변수 `%USERPROFILE%`, UNC 경로 `\\server\share`, `\\wsl.localhost\<distro>\...` 지원).
   * 탭별 뒤로/앞으로 히스토리 스택(최대 100개) 유지.
@@ -50,6 +50,11 @@
   * `.exe`, `.lnk`, `.ico`: 경로별 개별 아이콘 추출(`iconKey = "file:<hash>"`), 최대 512개 LRU 캐시.
   * 추출한 `HICON`은 32-bit BGRA → PNG 변환 직후 **반드시 `DestroyIcon` 호출**하여 GDI 핸들 누수 차단.
 
+### 1.5 Git 상태 표시 (`GitStatusPort` / `GitCliAdapter`)
+* **비동기 분리 조회**: 모든 탐색기 창에서 `explorer_get_git_status(path)`를 `explorer_list_dir`와 분리해 비동기 호출합니다. 상위 디렉토리에 `.git`이 없으면 `git.exe`를 실행하지 않고 즉시 `isRepo: false`를 반환합니다.
+* **잠금 경합 방지 & 캐싱**: `git --no-optional-locks -c core.quotepath=false status --porcelain=v1 -z -b --ignored=matching -uall` (`CREATE_NO_WINDOW`)를 사용하며, 동일 레포 루트당 `400ms` 단기 캐시로 다중 분할 창 중복 실행을 통합합니다.
+* **표시 및 자동 갱신**: 기존 확장자별 파일명 색상을 보존한 채 파일 옆 Git 배지(`M`/`A`/`D`/`R`/`U`/`!`), 변경 파일이 포함된 상위 폴더 집계 점(`●`), `.gitignore` 항목 흐림(`opacity: 0.55`), 주소창 브랜치 배지(`⎇ <branch>`)를 표시합니다. 경로 변경, 폴더 감시, 창 포커스 복귀, 터미널 명령 완료(`executing → idle`) 시 디바운스 재조회합니다.
+
 ---
 
 ## 2. 터미널 & 쉘 엔진 (`TerminalManager` + `features/terminal`)
@@ -70,9 +75,12 @@
 * **출력 배칭(Coalescing)**: PTY 리더 스레드는 원시 바이트를 최대 **16ms** 또는 **16KB** 단위로 모아 `Channel<PtyStreamEvent::Output>`으로 전송합니다. (대량 로그 출력 시 UI 프리즈 방지)
 * **UTF-8 경계 보존**: 청크 분할 시 멀티바이트(한글 등) UTF-8 시퀀스가 중간에 잘리지 않도록 최대 3바이트 잔여 버퍼를 유지한 뒤 Base64 인코딩합니다.
 * **스크롤백 상한**: `xterm.js` 생성 시 `scrollback: settings.terminal.scrollbackLines` (기본 `5000`) 적용.
-* **세션 유지(Keep-alive) vs 종료**:
+* **세션 유지(Keep-alive) · 영속 데몬(`qterminal-pty-daemon`) · 종료**:
+  * 일반(비관리자) ConPTY 세션은 경량 독립 데몬(`qterminal-pty-daemon.exe`, 보호 DACL Named Pipe + 세션별 256KB UTF-8 링버퍼 + Job Object 프로세스 트리 정리)이 소유하여, QTerminal 창을 실수로 닫거나 프로세스가 종료되어도 백그라운드 터미널과 추적 상태가 유지됩니다. 재실행 시 기존 세션은 탭에 자동 재바인딩(`terminal_attach`)되거나 분리(`Detached`) 상태로 **백그라운드 터미널 추적 리스트(`Ctrl+Shift+M` / 상태 바 클릭)**에 표시되어 직접 재연결·종료할 수 있습니다.
   * 탭의 `keepAliveOnSwitch == true` (기본값): 탐색기로 전환 시 PTY 프로세스와 `TerminalInstancePool` 내 xterm 인스턴스를 유지합니다. 패널 헤더에 녹색 점 인디케이터(실행 중 표시)를 표시합니다.
   * `keepAliveOnSwitch == false`: 탐색기 전환 시 `terminal_kill`을 호출하여 PTY를 정리합니다.
+  * 명시적 종료 수단: 탭 닫기(`×` / `Ctrl+Shift+W`), 현재 탭 터미널 즉시 종료(`Ctrl+Shift+K`), 백그라운드 터미널 추적 리스트에서 개별/전체 종료.
+  * 관리자(UAC) 터미널(`qterminal-elevated-helper`)은 보안상 본체 종료 시 워치독으로 정리되므로, 관리자 터미널이 실행 중일 때 창 닫기 시 확인 다이얼로그를 표시합니다.
 * **WebGL 컨텍스트 예산 관리**:
   * 가시 상태의 터미널 패널에만 `@xterm/addon-webgl`을 활성화합니다(최대 4개).
   * 탭이 숨겨지거나 탐색기 모드로 전환되면 `webglAddon.dispose()`를 호출해 GPU/WebGL 컨텍스트를 즉시 반환합니다. `webglAddon.onContextLoss` 발생 시 자동으로 Canvas/DOM 기본 렌더러로 무중단 폴백합니다.

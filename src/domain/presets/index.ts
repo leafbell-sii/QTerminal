@@ -1,6 +1,6 @@
 export {
   buildPresetFromWorkspace,
-  buildSessionFromWorkspace,
+  buildSessionFromWorkspaces,
   collectPaneTemplateVars,
   collectStartupCommands,
   dtoToLayout,

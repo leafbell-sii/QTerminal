@@ -86,6 +86,8 @@ fn force_killing_one_shell_does_not_affect_sibling_terminal() {
         extra_env: None,
         startup_command: None,
         startup_command_wait_for_prompt: Some(false),
+        pane_id: None,
+        tab_id: None,
     };
 
     let s1 = manager

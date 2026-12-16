@@ -2,4 +2,4 @@
 import type { CwdChangeSource } from "./CwdChangeSource";
 import type { PromptState } from "./PromptState";
 
-export type PtyStreamEvent = { "type": "output", dataBase64: string, } | { "type": "cwdChanged", winPath: string, source: CwdChangeSource, } | { "type": "promptState", state: PromptState, } | { "type": "exited", exitCode: number | null, };
+export type PtyStreamEvent = { "type": "output", dataBase64: string, } | { "type": "cwdChanged", winPath: string, source: CwdChangeSource, } | { "type": "promptState", state: PromptState, } | { "type": "titleChanged", title?: string, } | { "type": "exited", exitCode: number | null, };

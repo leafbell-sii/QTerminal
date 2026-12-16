@@ -27,6 +27,8 @@ interface UseExplorerActionsParams {
   onReload: (path: string) => Promise<void>;
   onError: (message: string) => void;
   onItemsRemoved?: (paths: string[]) => void;
+  onItemsMoved?: (sources: string[], destDir: string) => void;
+  onItemRenamed?: (oldPath: string, newName: string) => void;
   onItemCreated?: (targetDir: string) => void;
   setCutPaths: (paths: string[]) => void;
   clearCutPaths: () => void;
@@ -41,6 +43,8 @@ export function useExplorerActions({
   onReload,
   onError,
   onItemsRemoved,
+  onItemsMoved,
+  onItemRenamed,
   onItemCreated,
   setCutPaths,
   clearCutPaths,
@@ -73,6 +77,7 @@ export function useExplorerActions({
         if (effect === 'cut') {
           await api.explorerMoveItems(sources, currentPath, policy);
           clearCutPaths();
+          onItemsMoved?.(sources, currentPath);
           onItemsRemoved?.(sources);
         } else {
           await api.explorerCopyItems(sources, currentPath, policy);
@@ -82,7 +87,7 @@ export function useExplorerActions({
         onError(String(e));
       }
     },
-    [api, clearCutPaths, currentPath, onError, onItemsRemoved, onReload],
+    [api, clearCutPaths, currentPath, onError, onItemsMoved, onItemsRemoved, onReload],
   );
 
   const requestPaste = useCallback(async () => {
@@ -167,12 +172,13 @@ export function useExplorerActions({
       if (!isLiveBackend || newName === entry.name) return;
       try {
         await api.explorerRenameItem(entry.path, newName);
+        onItemRenamed?.(entry.path, newName);
         await onReload(currentPath);
       } catch (e) {
         onError(String(e));
       }
     },
-    [api, currentPath, isLiveBackend, onError, onReload],
+    [api, currentPath, isLiveBackend, onError, onItemRenamed, onReload],
   );
 
   return {

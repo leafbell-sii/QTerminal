@@ -1,14 +1,20 @@
 pub mod config;
 pub mod explorer;
+pub mod system;
 pub mod terminal;
 
 pub use config::{
     ConfigStoragePort, ExternalAppEventSink, ExternalAppLaunchSpec, ExternalProcessPort,
     GracefulCloseResult,
 };
-pub use explorer::{ClipboardPort, ExternalDragPort, FileSystemPort, IconPort, WatcherPort};
+pub use explorer::{
+    ClipboardPort, ExternalDragPort, FileSystemPort, GitStatusPort, IconPort, KnownFoldersPort,
+    ThumbnailPort, WatcherPort,
+};
+pub use system::{DesktopNotificationPort, PowerManagementPort};
 pub use terminal::{
-    PtyEventSink, PtySessionHandle, PtyTransportPort, ShellDiscoveryPort, ShellInitPort,
+    AttachedPtySession, PersistentPtyTransportPort, PersistentSpawnMeta, PtyEventSink,
+    PtySessionHandle, PtyTransportPort, ShellDiscoveryPort, ShellInitPort,
 };
 
 pub trait RuntimeInfoPort: Send + Sync {

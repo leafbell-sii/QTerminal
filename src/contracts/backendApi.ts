@@ -2,11 +2,13 @@ import type {
   AllConfigBundle,
   AppHealthDto,
   AppSettings,
+  BackgroundTerminalDto,
   BatchOpResult,
   ClipboardFileEffect,
   ClipboardFiles,
   ConflictPolicy,
   CreateItemResult,
+  DesktopNotificationRequest,
   DirListing,
   DriveInfo,
   ElevatedHelperDisconnectedEvent,
@@ -16,6 +18,7 @@ import type {
   FileColorConfig,
   FileContentDto,
   FsDirChangedEvent,
+  GitDirStatusDto,
   KeybindingOverridesFile,
   Preset,
   PresetSummary,
@@ -23,7 +26,11 @@ import type {
   RenameItemResult,
   SessionState,
   ShellProfile,
+  SleepPreventionStateDto,
+  TerminalAttachResponse,
   TerminalFormatDropPathsResponse,
+  TerminalNotificationEvent,
+  TerminalSessionsChangedEvent,
   TerminalSpawnRequest,
   TerminalSpawnResponse,
   TerminalSyncCdResponse,
@@ -40,9 +47,24 @@ export type ExternalDragDropEvent =
 
 export interface BackendApi {
   getSystemHealth(): Promise<AppHealthDto>;
+  windowConfirmClose(): Promise<void>;
+  windowMinimize?(): Promise<void>;
+  windowToggleMaximize?(): Promise<void>;
+  windowClose?(): Promise<void>;
+  windowStartDragging?(): Promise<void>;
+  windowIsMaximized?(): Promise<boolean>;
+  onWindowResized?(handler: () => void): Promise<Unsubscribe>;
+  systemNotifyDesktop?(request: DesktopNotificationRequest): Promise<void>;
+  systemSetSessionPreventSleep?(
+    sessionId: string,
+    enabled: boolean,
+  ): Promise<SleepPreventionStateDto>;
+  systemGetSleepPreventionState?(): Promise<SleepPreventionStateDto>;
   getIconUrl(iconKey: string, size?: 16 | 24 | 32): string;
+  getThumbnailUrl?(path: string, size: 96 | 160, mtimeMs: number, fileSize: number): string;
 
   explorerListDir(path: string, includeHidden: boolean): Promise<DirListing>;
+  explorerGetGitStatus?(path: string): Promise<GitDirStatusDto>;
   explorerListDrives(): Promise<DriveInfo[]>;
   explorerWatchDir(watchId: string, path: string): Promise<void>;
   explorerUnwatchDir(watchId: string): Promise<void>;
@@ -73,9 +95,22 @@ export interface BackendApi {
     request: TerminalSpawnRequest,
     onEvent: (event: PtyStreamEvent) => void,
   ): Promise<TerminalSpawnResponse>;
+  terminalListSessions(): Promise<BackgroundTerminalDto[]>;
+  terminalAttach(
+    sessionId: string,
+    onEvent: (event: PtyStreamEvent) => void,
+  ): Promise<TerminalAttachResponse>;
+  terminalDetach(sessionId: string): Promise<void>;
+  terminalPopoutWt?(sessionId: string, title?: string | null): Promise<void>;
+  terminalUpdateBinding(
+    sessionId: string,
+    paneId: string | null,
+    tabId: string | null,
+  ): Promise<void>;
   terminalWrite(sessionIds: string[], data: string): Promise<void>;
   terminalResize(sessionId: string, cols: number, rows: number): Promise<void>;
   terminalKill(sessionId: string): Promise<void>;
+  terminalKillAll(): Promise<number>;
   terminalSyncCd(
     sessionId: string,
     targetWinPath: string,
@@ -112,4 +147,15 @@ export interface BackendApi {
     handler: (event: ExternalAppStatusChangedEvent) => void,
   ): Promise<Unsubscribe>;
   onExternalDragDrop(handler: (event: ExternalDragDropEvent) => void): Promise<Unsubscribe>;
+  onTerminalSessionsChanged(
+    handler: (event: TerminalSessionsChangedEvent) => void,
+  ): Promise<Unsubscribe>;
+  onTerminalNotification?(
+    handler: (event: TerminalNotificationEvent) => void,
+  ): Promise<Unsubscribe>;
+  onTerminalFocusSession?(handler: (sessionId: string) => void): Promise<Unsubscribe>;
+  onSleepPreventionChanged?(
+    handler: (state: SleepPreventionStateDto) => void,
+  ): Promise<Unsubscribe>;
+  onWindowConfirmCloseElevated(handler: () => void): Promise<Unsubscribe>;
 }

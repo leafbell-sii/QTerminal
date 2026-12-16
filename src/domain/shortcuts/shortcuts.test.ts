@@ -89,7 +89,6 @@ describe('domain/shortcuts terminal pass-through & context priority', () => {
       keyEvent({ code: 'KeyW', ctrlKey: true }),
       keyEvent({ code: 'KeyR', ctrlKey: true }),
       keyEvent({ code: 'KeyZ', ctrlKey: true }),
-      keyEvent({ code: 'ArrowLeft', altKey: true }),
       keyEvent({ code: 'Tab' }),
       keyEvent({ code: 'Escape' }),
       keyEvent({ code: 'F5' }),
@@ -119,7 +118,7 @@ describe('domain/shortcuts terminal pass-through & context priority', () => {
           expectedPayload: { index: 4 },
         },
         {
-          event: keyEvent({ code: 'ArrowRight', ctrlKey: true, altKey: true }),
+          event: keyEvent({ code: 'ArrowRight', altKey: true }),
           expectedCommand: 'pane.focusDirection',
           expectedPayload: { direction: 'right' },
         },
@@ -128,12 +127,30 @@ describe('domain/shortcuts terminal pass-through & context priority', () => {
           expectedCommand: 'pane.toggleZoom',
         },
         {
-          event: keyEvent({ code: 'KeyT', ctrlKey: true, shiftKey: true }),
+          event: keyEvent({ code: 'KeyT', ctrlKey: true }),
           expectedCommand: 'tab.new',
         },
         {
           event: keyEvent({ code: 'KeyW', ctrlKey: true, shiftKey: true }),
           expectedCommand: 'tab.close',
+        },
+        {
+          event: keyEvent({ code: 'KeyT', ctrlKey: true, shiftKey: true }),
+          expectedCommand: 'workspace.new',
+        },
+        {
+          event: keyEvent({ code: 'KeyW', ctrlKey: true, altKey: true }),
+          expectedCommand: 'workspace.close',
+        },
+        {
+          event: keyEvent({ code: 'PageDown', ctrlKey: true }),
+          expectedCommand: 'workspace.cycle',
+          expectedPayload: { direction: 'next' },
+        },
+        {
+          event: keyEvent({ code: 'Digit2', altKey: true }),
+          expectedCommand: 'workspace.focusIndex',
+          expectedPayload: { index: 2 },
         },
         {
           event: keyEvent({ code: 'Tab', ctrlKey: true }),

@@ -3,11 +3,16 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import type { FileColorRule, FileEntry, ThemeMode } from '@/contracts/generated';
 import {
   adjustColorForTheme,
+  formatCompactModifiedTime,
   formatFileSize,
   formatModifiedTime,
   getRenameSelectionRange,
   matchFileColor,
+  resolveEntryGitStatus,
+  resolveFileTableDensity,
   validateWindowsFilename,
+  type FileTableDensity,
+  type GitStatusLookup,
   type SortField,
   type SortOrder,
   type TreeRow,
@@ -16,6 +21,7 @@ import type { TranslationKey, Translator } from '@/shared/i18n';
 import { FileIcon } from './FileIcon';
 
 const ROW_HEIGHT_PX = 24;
+const STACKED_ROW_ESTIMATE_PX = 42;
 const INDENT_STEP_PX = 16;
 
 interface FileTableProps {
@@ -33,10 +39,12 @@ interface FileTableProps {
   renamingPath: string | null;
   focusedIndex: number;
   dropHoverFolderPath?: string | null;
+  gitLookup?: GitStatusLookup | null;
   onSortChange: (field: SortField) => void;
   onToggleCheck: (path: string) => void;
   onToggleCheckAll: () => void;
   onToggleExpand: (folderPath: string) => void;
+  onTogglePin: (parentPath: string, itemName: string) => void;
   onOpenInlineViewer: (entry: FileEntry) => void;
   onRowClick: (index: number, entry: FileEntry, event: React.MouseEvent) => void;
   onRowDoubleClick: (entry: FileEntry) => void;
@@ -62,10 +70,12 @@ export function FileTable({
   renamingPath,
   focusedIndex,
   dropHoverFolderPath,
+  gitLookup,
   onSortChange,
   onToggleCheck,
   onToggleCheckAll,
   onToggleExpand,
+  onTogglePin,
   onOpenInlineViewer,
   onRowClick,
   onRowDoubleClick,
@@ -79,6 +89,25 @@ export function FileTable({
   const renameInputRef = useRef<HTMLInputElement | null>(null);
   const headerCheckRef = useRef<HTMLInputElement | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [tableDensity, setTableDensity] = useState<FileTableDensity>('wide');
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const syncWidth = () => {
+      const w = el.clientWidth;
+      if (w > 0) {
+        setTableDensity(resolveFileTableDensity(w));
+      }
+    };
+    syncWidth();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      syncWidth();
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     if (headerCheckRef.current) {
@@ -86,12 +115,20 @@ export function FileTable({
     }
   }, [someVisibleChecked]);
 
+  const isStacked = tableDensity === 'stacked';
+  const isCompact = tableDensity === 'compact';
+
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT_PX,
+    estimateSize: () => (isStacked ? STACKED_ROW_ESTIMATE_PX : ROW_HEIGHT_PX),
+    getItemKey: (index) => rows[index]?.entry.path ?? index,
     overscan: 10,
   });
+
+  useEffect(() => {
+    virtualizer.measure?.();
+  }, [tableDensity, virtualizer]);
 
   useEffect(() => {
     if (focusedIndex >= 0 && focusedIndex < rows.length) {
@@ -120,7 +157,9 @@ export function FileTable({
 
   return (
     <>
-      <div className="qt-explorer-table-header">
+      <div
+        className={`qt-explorer-table-header qt-explorer-table-header--${tableDensity}`}
+      >
         <div className="qt-explorer-check-cell">
           <input
             ref={headerCheckRef}
@@ -192,7 +231,7 @@ export function FileTable({
             {virtualizer.getVirtualItems().map((vRow) => {
               const row = rows[vRow.index];
               if (!row) return null;
-              const { entry, depth, isExpanded, isLoading } = row;
+              const { entry, depth, parentPath, isExpanded, isLoading, isPinned } = row;
               const isSelected = selectedPaths.has(entry.path);
               const isChecked = checkedPaths.has(entry.path);
               const isCut = cutPathSet.has(entry.path.toLowerCase());
@@ -211,20 +250,43 @@ export function FileTable({
                 Boolean(dropHoverFolderPath) &&
                 dropHoverFolderPath!.toLowerCase() === entry.path.toLowerCase();
 
+              const isFocusedRow = vRow.index === focusedIndex;
+              const gitStatus = resolveEntryGitStatus(gitLookup, entry.path, entry.kind);
+              const gitTooltip = gitStatus
+                ? gitStatus.isFolderAggregate
+                  ? t('git.folderChanged', {
+                      status: t(`git.status.${gitStatus.status}` as TranslationKey),
+                    })
+                  : t(`git.status.${gitStatus.status}` as TranslationKey)
+                : undefined;
+
               const rowClasses = [
                 'qt-explorer-row',
+                `qt-explorer-row--${tableDensity}`,
+                isPinned ? 'qt-explorer-row--pinned' : '',
                 isSelected ? 'qt-explorer-row--selected' : '',
+                isFocusedRow ? 'qt-explorer-row--focused' : '',
                 isChecked ? 'qt-explorer-row--checked' : '',
                 isCut ? 'qt-explorer-row--cut' : '',
                 entry.isHidden ? 'qt-explorer-row--hidden' : '',
+                gitStatus?.isIgnored ? 'qt-explorer-row--git-ignored' : '',
                 isDropTarget ? 'qt-explorer-row--drop-target' : '',
               ]
                 .filter(Boolean)
                 .join(' ');
 
+              const extText = isDir ? 'DIR' : entry.extension.toUpperCase();
+              const sizeText = formatFileSize(entry.sizeBytes, entry.kind);
+              const modifiedText =
+                isCompact || isStacked
+                  ? formatCompactModifiedTime(entry.modifiedMs)
+                  : formatModifiedTime(entry.modifiedMs);
+
               return (
                 <div
                   key={entry.path}
+                  ref={isStacked ? virtualizer.measureElement : undefined}
+                  data-index={vRow.index}
                   className={rowClasses}
                   style={{ transform: `translateY(${vRow.start}px)` }}
                   data-folder-path={isDir ? entry.path : undefined}
@@ -345,6 +407,26 @@ export function FileTable({
                         >
                           {entry.name}
                         </span>
+                        <button
+                          type="button"
+                          className={`qt-explorer-pin-btn ${
+                            isPinned ? 'qt-explorer-pin-btn--active' : ''
+                          }`}
+                          title={isPinned ? t('explorer.unpinItemHint') : t('explorer.pinItemHint')}
+                          aria-label={
+                            isPinned ? t('explorer.unpinItemHint') : t('explorer.pinItemHint')
+                          }
+                          aria-pressed={isPinned}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onTogglePin(parentPath, entry.name);
+                          }}
+                          onDoubleClick={(e) => e.stopPropagation()}
+                        >
+                          📌
+                        </button>
                         {!isDir && (
                           <button
                             type="button"
@@ -361,22 +443,54 @@ export function FileTable({
                             👁
                           </button>
                         )}
+                        {gitStatus && !gitStatus.isIgnored && gitStatus.badgeCode && (
+                          <span
+                            className={`qt-git-badge qt-git-badge--${gitStatus.status} ${
+                              gitStatus.isFolderAggregate ? 'qt-git-badge--folder' : ''
+                            }`}
+                            title={gitTooltip}
+                            aria-label={gitTooltip}
+                          >
+                            {gitStatus.isFolderAggregate ? '●' : gitStatus.badgeCode}
+                          </span>
+                        )}
                       </>
                     )}
                   </div>
 
-                  <div
-                    className="qt-explorer-cell-muted"
-                    style={resolvedColor ? { color: resolvedColor, opacity: 0.85 } : undefined}
-                  >
-                    {isDir ? 'DIR' : entry.extension.toUpperCase()}
-                  </div>
-                  <div className="qt-explorer-cell-muted qt-explorer-cell-right">
-                    {formatFileSize(entry.sizeBytes, entry.kind)}
-                  </div>
-                  <div className="qt-explorer-cell-muted qt-explorer-cell-right">
-                    {formatModifiedTime(entry.modifiedMs)}
-                  </div>
+                  {isStacked ? (
+                    <div className="qt-explorer-stacked-meta">
+                      {extText && (
+                        <span
+                          className="qt-explorer-stacked-meta__item"
+                          style={resolvedColor ? { color: resolvedColor, opacity: 0.9 } : undefined}
+                        >
+                          {extText}
+                        </span>
+                      )}
+                      {sizeText && (
+                        <span className="qt-explorer-stacked-meta__item">{sizeText}</span>
+                      )}
+                      {modifiedText && (
+                        <span className="qt-explorer-stacked-meta__item">{modifiedText}</span>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      <div
+                        className="qt-explorer-cell-muted"
+                        style={resolvedColor ? { color: resolvedColor, opacity: 0.85 } : undefined}
+                      >
+                        {extText}
+                      </div>
+                      <div className="qt-explorer-cell-muted qt-explorer-cell-right">
+                        {sizeText}
+                      </div>
+                      <div className="qt-explorer-cell-muted qt-explorer-cell-right">
+                        {modifiedText}
+                      </div>
+                    </>
+                  )}
                 </div>
               );
             })}

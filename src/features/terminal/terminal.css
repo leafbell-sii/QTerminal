@@ -70,6 +70,200 @@
   border-color: var(--border-focus);
 }
 
+.qt-terminal-banner__btn--danger {
+  border-color: var(--status-danger);
+  color: var(--status-danger);
+}
+
+.qt-terminal-banner__btn--danger:hover {
+  background: rgba(248, 113, 113, 0.16);
+  border-color: var(--status-danger);
+}
+
+/* Background Terminals Tracker Modal */
+.qt-bg-modal {
+  width: 620px;
+  max-width: 92vw;
+  max-height: 78vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.52);
+}
+
+.qt-bg-modal--compact {
+  width: 440px;
+}
+
+.qt-bg-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.qt-bg-modal__title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.qt-bg-modal__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.qt-bg-modal__summary {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.qt-bg-modal__header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.qt-bg-modal__hint,
+.qt-bg-modal__desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.qt-bg-modal__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  min-height: 80px;
+  max-height: 46vh;
+  padding-right: 2px;
+}
+
+.qt-bg-modal__empty {
+  padding: 24px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+  border: 1px dashed var(--border-subtle);
+  border-radius: 6px;
+}
+
+.qt-bg-modal__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.qt-bg-modal__info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.qt-bg-modal__row-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.qt-bg-modal__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.qt-bg-modal__dot--running {
+  background: var(--status-running);
+}
+
+.qt-bg-modal__dot--exited {
+  background: var(--text-muted);
+}
+
+.qt-bg-modal__shell {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.qt-bg-modal__pid,
+.qt-bg-modal__elapsed {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.qt-bg-modal__badge {
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.qt-bg-modal__badge--bound {
+  background: var(--accent-subtle);
+  color: var(--accent-primary);
+}
+
+.qt-bg-modal__badge--detached {
+  background: var(--status-elevated-bg);
+  color: var(--status-elevated);
+}
+
+.qt-bg-modal__badge--admin {
+  background: var(--status-elevated-bg);
+  color: var(--status-elevated);
+}
+
+.qt-bg-modal__cwd {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qt-bg-modal__row-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.qt-bg-modal__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.qt-bg-modal__footer-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* Shell picker dropdown anchored beneath pane header */
 .qt-shell-menu {
   position: absolute;

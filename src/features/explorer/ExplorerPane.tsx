@@ -5,11 +5,13 @@ import {
   buildFlattenedTreeRows,
   deduplicateAncestorPaths,
   deriveFavoriteLabel,
-  findFavoriteIndexByPath,
   getParentDirPath,
+  isItemPinned,
   isPathFavorited,
   normalizeWinPathKey,
   resolveCreateTargetDir,
+  resolveSortForDir,
+  resolveViewModeForDir,
   type DropOperation,
   type SortField,
   type SortOrder,
@@ -23,16 +25,22 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { useUiStore } from '@/stores/uiStore';
 import { AddressBar } from './AddressBar';
 import { ContextMenu, type ContextMenuState } from './ContextMenu';
-import { DriveBar } from './DriveBar';
+import { ExplorerFilterBar } from './ExplorerFilterBar';
 import { ConfirmDeleteModal, ConflictModal, CreateItemModal } from './ExplorerModals';
-import { FavoriteModal, type FavoriteModalState } from './FavoriteModal';
+import { FavoriteAddPopover } from './FavoriteAddPopover';
+import { FavoritesPopover } from './FavoritesPopover';
+import { FileGrid } from './FileGrid';
 import { FileTable } from './FileTable';
 import { InlineFileViewer } from './InlineFileViewer';
 import { SelectionActionBar } from './SelectionActionBar';
+import { useDirPreferencesActions } from './useDirPreferencesActions';
 import { useExplorerActions } from './useExplorerActions';
+import { useExplorerGitStatus } from './useExplorerGitStatus';
+import { isEditableOrDialogTarget, useExplorerKeyboard } from './useExplorerKeyboard';
 import { useExplorerSelection } from './useExplorerSelection';
 import { useExplorerTree } from './useExplorerTree';
 import { useFavoritesActions } from './useFavoritesActions';
+import { usePinnedItemsActions } from './usePinnedItemsActions';
 import { usePointerFileDrag } from './usePointerFileDrag';
 import './explorer.css';
 
@@ -43,51 +51,48 @@ interface PendingDropConflict {
   conflictCount: number;
 }
 
-const NON_TEXT_INPUT_TYPES = new Set([
-  'checkbox',
-  'radio',
-  'button',
-  'submit',
-  'reset',
-  'range',
-  'color',
-  'file',
-  'image',
-]);
-
-function isEditableOrDialogTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  if (tag === 'INPUT') {
-    const inputType = ((target as HTMLInputElement).type || 'text').toLowerCase();
-    return !NON_TEXT_INPUT_TYPES.has(inputType);
-  }
-  if (tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) {
-    return true;
-  }
-  return Boolean(target.closest('[role="dialog"], .qt-explorer-modal-backdrop'));
+interface ViewingState {
+  entry: FileEntry;
+  initialMarkdownMode: 'preview' | 'edit';
 }
 
 interface ExplorerPaneProps {
+  workspaceId?: string;
+  isActiveWorkspace?: boolean;
   paneId: PaneId;
   tab: PaneTab;
   t: Translator;
 }
 
-export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
+export function ExplorerPane({
+  workspaceId,
+  isActiveWorkspace = true,
+  paneId,
+  tab,
+  t,
+}: ExplorerPaneProps) {
   const api = useBackendApi();
   const isLiveBackend = useIsLiveBackend();
 
   const theme = useSettingsStore((s) => s.theme);
   const drives = useExplorerStore((s) => s.drives);
   const favorites = useExplorerStore((s) => s.favorites);
+  const prioritizePinnedItems = useExplorerStore((s) => s.prioritizePinnedItems);
+  const pinnedItemsByDir = useExplorerStore((s) => s.pinnedItemsByDir);
   const cutPaths = useExplorerStore((s) => s.cutPaths);
   const showHiddenFiles = useExplorerStore((s) => s.showHiddenFiles);
   const enableFileColorCoding = useExplorerStore((s) => s.enableFileColorCoding);
   const foldersFirst = useExplorerStore((s) => s.foldersFirst);
+  const knownDownloadsPath = useExplorerStore((s) => s.knownDownloadsPath);
+  const defaultSortField = useExplorerStore((s) => s.defaultSortField);
+  const defaultSortOrder = useExplorerStore((s) => s.defaultSortOrder);
+  const sortByDir = useExplorerStore((s) => s.sortByDir);
+  const defaultViewMode = useExplorerStore((s) => s.defaultViewMode);
+  const viewModeByDir = useExplorerStore((s) => s.viewModeByDir);
   const colorRules = useExplorerStore((s) => s.colorRules);
   const fsRefreshSeq = useExplorerStore((s) => s.fsRefreshSeq);
   const fsRefreshDirs = useExplorerStore((s) => s.fsRefreshDirs);
+  const filterFocusRequest = useExplorerStore((s) => s.filterFocusRequest);
   const setCutPaths = useExplorerStore((s) => s.setCutPaths);
   const clearCutPaths = useExplorerStore((s) => s.clearCutPaths);
   const toggleShowHiddenFiles = useExplorerStore((s) => s.toggleShowHiddenFiles);
@@ -101,24 +106,48 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
   const setTabPath = useLayoutStore((s) => s.setTabPath);
   const navigateBack = useLayoutStore((s) => s.navigateBack);
   const navigateForward = useLayoutStore((s) => s.navigateForward);
-  const isFocused = focusedPaneId === paneId;
+  const isFocused = isActiveWorkspace && focusedPaneId === paneId;
 
   const [listing, setListing] = useState<DirListing | null>(null);
+  const [listingRefreshToken, setListingRefreshToken] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [sortField, setSortField] = useState<SortField>('name');
-  const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
+  const resolvedSort = useMemo(
+    () =>
+      resolveSortForDir({
+        dirPath: tab.path,
+        sortByDir,
+        knownDownloadsPath,
+        defaultSortField,
+        defaultSortOrder,
+      }),
+    [defaultSortField, defaultSortOrder, knownDownloadsPath, sortByDir, tab.path],
+  );
+  const sortField: SortField = resolvedSort.field;
+  const sortOrder: SortOrder = resolvedSort.order;
+  const viewMode = useMemo(
+    () =>
+      resolveViewModeForDir({
+        dirPath: tab.path,
+        viewModeByDir,
+        defaultViewMode,
+      }),
+    [defaultViewMode, tab.path, viewModeByDir],
+  );
+  const [gridColumns, setGridColumns] = useState(4);
   const [filterQuery, setFilterQuery] = useState('');
   const [filterOpen, setFilterOpen] = useState(false);
+  const [filterFocusTrigger, setFilterFocusTrigger] = useState(0);
   const [editingAddress, setEditingAddress] = useState(false);
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
-  const [viewingEntry, setViewingEntry] = useState<FileEntry | null>(null);
-  const [favoriteModal, setFavoriteModal] = useState<FavoriteModalState | null>(null);
+  const [viewingState, setViewingState] = useState<ViewingState | null>(null);
+  const viewingEntry = viewingState?.entry ?? null;
+  const [favPopoverMode, setFavPopoverMode] = useState<'none' | 'add' | 'hub'>('none');
   const [pendingDrop, setPendingDrop] = useState<PendingDropConflict | null>(null);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const filterInputRef = useRef<HTMLInputElement | null>(null);
-  const watchId = `${paneId}:${tab.id}`;
+  const watchId = `${workspaceId ?? 'ws-1'}:${paneId}:${tab.id}`;
 
   const {
     expandedPaths,
@@ -149,6 +178,7 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
       try {
         const res = await api.explorerListDir(targetPath, showHiddenFiles);
         setListing(res);
+        setListingRefreshToken((n) => n + 1);
         setErrorMsg(null);
         if (res.path !== tab.path) {
           setTabPath(paneId, res.path, tab.id);
@@ -170,7 +200,7 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
     setEditingAddress(false);
     setFilterQuery('');
     setFilterOpen(false);
-    setViewingEntry(null);
+    setViewingState(null);
   }, [tab.id, tab.path]);
 
   // Load directory listing when path or hidden-file visibility changes.
@@ -178,9 +208,9 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
     void loadDirectory(tab.path);
   }, [tab.path, showHiddenFiles, loadDirectory]);
 
-  // Subscribe to OS directory watcher (depends only on path/watchId — never torn down on renders).
+  // Subscribe to OS directory watcher only while this workspace tab is active.
   useEffect(() => {
-    if (!isLiveBackend) return;
+    if (!isLiveBackend || !isActiveWorkspace) return;
     let active = true;
     let unlisten: (() => void) | null = null;
 
@@ -201,7 +231,7 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
       unlisten?.();
       void api.explorerUnwatchDir(watchId).catch(() => {});
     };
-  }, [api, isLiveBackend, tab.path, watchId]);
+  }, [api, isActiveWorkspace, isLiveBackend, tab.path, watchId]);
 
   // Cross-pane refresh bus (e.g. after internal or external drag-and-drop).
   useEffect(() => {
@@ -224,29 +254,45 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
     }
   }, [fsRefreshDirs, fsRefreshSeq, isLiveBackend, tab.path]);
 
+  const { gitLookup, gitBranch } = useExplorerGitStatus({
+    api,
+    isLiveBackend,
+    isActiveWorkspace,
+    dirPath: tab.path,
+    listingRefreshToken,
+  });
+
+  const emptyExpandedPaths = useMemo(() => new Set<string>(), []);
+
   const visibleRows = useMemo(
     () =>
       buildFlattenedTreeRows({
         rootPath: tab.path,
         rootEntries: listing?.entries ?? [],
         childrenByPath,
-        expandedPaths,
+        expandedPaths: viewMode === 'details' ? expandedPaths : emptyExpandedPaths,
         loadingPaths,
         sortField,
         sortOrder,
         foldersFirst,
         filterQuery,
+        pinnedItemsByDir,
+        prioritizePinned: prioritizePinnedItems,
       }),
     [
       childrenByPath,
+      emptyExpandedPaths,
       expandedPaths,
       filterQuery,
       foldersFirst,
       listing,
       loadingPaths,
+      pinnedItemsByDir,
+      prioritizePinnedItems,
       sortField,
       sortOrder,
       tab.path,
+      viewMode,
     ],
   );
 
@@ -264,6 +310,34 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
     [expandFolder, notifyDirsChanged, tab.path],
   );
 
+  const pinActions = usePinnedItemsActions({ api, isLiveBackend, onError: setErrorMsg });
+  const dirPrefActions = useDirPreferencesActions({ api, isLiveBackend, onError: setErrorMsg });
+
+  const handleItemsRemoved = useCallback(
+    (paths: string[]) => {
+      removePathsFromChecks(paths);
+      pinActions.syncDelete(paths);
+      dirPrefActions.syncDelete(paths);
+    },
+    [dirPrefActions, pinActions, removePathsFromChecks],
+  );
+
+  const handleItemsMoved = useCallback(
+    (sourcePaths: readonly string[], destDir: string) => {
+      pinActions.syncMove(sourcePaths, destDir);
+      dirPrefActions.syncMove(sourcePaths, destDir);
+    },
+    [dirPrefActions, pinActions],
+  );
+
+  const handleItemRenamed = useCallback(
+    (oldFullPath: string, newName: string) => {
+      pinActions.syncRename(oldFullPath, newName);
+      dirPrefActions.syncRename(oldFullPath, newName);
+    },
+    [dirPrefActions, pinActions],
+  );
+
   const actions = useExplorerActions({
     api,
     isLiveBackend,
@@ -272,7 +346,9 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
     selectedEntries: selection.effectiveActionEntries,
     onReload: loadDirectory,
     onError: setErrorMsg,
-    onItemsRemoved: removePathsFromChecks,
+    onItemsRemoved: handleItemsRemoved,
+    onItemsMoved: handleItemsMoved,
+    onItemRenamed: handleItemRenamed,
     onItemCreated: handleItemCreated,
     setCutPaths,
     clearCutPaths,
@@ -287,7 +363,7 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
 
     if (
       actions.createRequest ||
-      favoriteModal ||
+      favPopoverMode !== 'none' ||
       actions.pendingPaste ||
       pendingDrop ||
       actions.pendingPermDelete
@@ -323,24 +399,61 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
       }
     }
 
-    if (filterOpen && filterInputRef.current) {
-      filterInputRef.current.focus({ preventScroll: true });
-      return;
-    }
-
     container.focus({ preventScroll: true });
   }, [
     activeModal,
     actions.createRequest,
     actions.pendingPaste,
     actions.pendingPermDelete,
-    favoriteModal,
-    filterOpen,
+    favPopoverMode,
     isFocused,
     pendingDrop,
     tab.id,
     viewingEntry,
   ]);
+
+  // Open and auto-focus filter bar explicitly via Ctrl+Alt+F (explorer.openFilter).
+  const lastFilterSeqRef = useRef(0);
+  useEffect(() => {
+    if (!isActiveWorkspace || !filterFocusRequest || filterFocusRequest.paneId !== paneId) return;
+    if (filterFocusRequest.seq === lastFilterSeqRef.current) return;
+    lastFilterSeqRef.current = filterFocusRequest.seq;
+
+    if (
+      activeModal !== null ||
+      viewingEntry ||
+      actions.createRequest ||
+      favPopoverMode !== 'none' ||
+      actions.pendingPaste ||
+      pendingDrop ||
+      actions.pendingPermDelete
+    ) {
+      return;
+    }
+
+    setFilterOpen(true);
+    setFilterFocusTrigger((n) => n + 1);
+  }, [
+    activeModal,
+    actions.createRequest,
+    actions.pendingPaste,
+    actions.pendingPermDelete,
+    favPopoverMode,
+    filterFocusRequest,
+    isActiveWorkspace,
+    paneId,
+    pendingDrop,
+    viewingEntry,
+  ]);
+
+  useEffect(() => {
+    if (!filterOpen || filterFocusTrigger === 0) return;
+    const input = filterInputRef.current;
+    if (input) {
+      input.focus({ preventScroll: true });
+      input.select();
+    }
+  }, [filterFocusTrigger, filterOpen]);
 
   const restoreFocus = useCallback(() => {
     requestAnimationFrame(() => {
@@ -373,6 +486,7 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
             : await api.explorerCopyItems(sources, destDir, policy);
         if (operation === 'move') {
           removePathsFromChecks(sources);
+          pinActions.syncMove(sources, destDir);
         }
         if (res.failed.length > 0) {
           setErrorMsg(res.failed[0]?.error.detail ?? res.failed[0]?.error.messageKey ?? 'Drop failed');
@@ -383,7 +497,7 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
         setErrorMsg(err instanceof Error ? err.message : String(err));
       }
     },
-    [api, isLiveBackend, notifyDirsChanged, removePathsFromChecks],
+    [api, isLiveBackend, notifyDirsChanged, pinActions, removePathsFromChecks],
   );
 
   const handleDropToExplorer = useCallback(
@@ -451,7 +565,7 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
 
   const navigateTo = useCallback(
     (nextPath: string) => {
-      setViewingEntry(null);
+      setViewingState(null);
       setTabPath(paneId, nextPath, tab.id);
       syncTerminalIfLive(nextPath);
     },
@@ -459,7 +573,7 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
   );
 
   const handleBack = useCallback(() => {
-    setViewingEntry(null);
+    setViewingState(null);
     navigateBack(paneId, tab.id);
     const updated = useLayoutStore
       .getState()
@@ -468,7 +582,7 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
   }, [navigateBack, paneId, syncTerminalIfLive, tab.id]);
 
   const handleForward = useCallback(() => {
-    setViewingEntry(null);
+    setViewingState(null);
     navigateForward(paneId, tab.id);
     const updated = useLayoutStore
       .getState()
@@ -487,11 +601,14 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
     [api, isLiveBackend, navigateTo],
   );
 
-  const openInlineViewer = useCallback((entry: FileEntry) => {
-    if (entry.kind !== 'directory') {
-      setViewingEntry(entry);
-    }
-  }, []);
+  const openInlineViewer = useCallback(
+    (entry: FileEntry, initialMarkdownMode: 'preview' | 'edit' = 'preview') => {
+      if (entry.kind !== 'directory') {
+        setViewingState({ entry, initialMarkdownMode });
+      }
+    },
+    [],
+  );
 
   const handleRowClick = useCallback(
     (index: number, entry: FileEntry, event: React.MouseEvent) => {
@@ -527,119 +644,63 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
     ],
   );
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (
-      viewingEntry ||
-      editingAddress ||
-      renamingPath ||
-      actions.createRequest ||
-      favoriteModal ||
-      actions.pendingPaste ||
-      pendingDrop ||
-      actions.pendingPermDelete ||
-      e.nativeEvent.isComposing
-    ) {
-      return;
-    }
-    if (
-      document.activeElement === filterInputRef.current ||
-      isEditableOrDialogTarget(e.target) ||
-      isEditableOrDialogTarget(document.activeElement)
-    ) {
-      return;
-    }
+  const handleTogglePinFocused = useCallback(() => {
+    const targets =
+      selection.effectiveActionEntries.length > 0
+        ? selection.effectiveActionEntries
+        : selection.focusedIndex >= 0 && selection.focusedIndex < visibleRows.length
+          ? [visibleRows[selection.focusedIndex]!.entry]
+          : [];
+    if (targets.length === 0) return;
+    pinActions.togglePinItemsBatch(
+      targets.map((entry) => ({
+        parentPath: getParentDirPath(entry.path) || tab.path,
+        name: entry.name,
+      })),
+    );
+  }, [pinActions, selection.effectiveActionEntries, selection.focusedIndex, tab.path, visibleRows]);
 
-    if (e.ctrlKey && !e.altKey && !e.shiftKey) {
-      if (e.code === 'KeyL') {
-        e.preventDefault();
-        setEditingAddress(true);
-        return;
-      }
-      if (e.code === 'KeyA') {
-        e.preventDefault();
-        selection.setSelectedPaths(new Set(visibleRows.map((r) => r.entry.path)));
-        return;
-      }
-      if (e.code === 'KeyC') {
-        e.preventDefault();
-        void actions.copyOrCut('copy');
-        return;
-      }
-      if (e.code === 'KeyX') {
-        e.preventDefault();
-        void actions.copyOrCut('cut');
-        return;
-      }
-      if (e.code === 'KeyV') {
-        e.preventDefault();
-        void actions.requestPaste();
-        return;
-      }
-    }
-
-    const focusedRow = visibleRows[selection.focusedIndex];
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      selection.moveSelection(selection.focusedIndex + 1, e.shiftKey);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      selection.moveSelection(selection.focusedIndex <= 0 ? 0 : selection.focusedIndex - 1, e.shiftKey);
-    } else if (e.key === 'ArrowRight' && focusedRow) {
-      e.preventDefault();
-      if (focusedRow.entry.kind === 'directory') {
-        if (!focusedRow.isExpanded) {
-          expandFolder(focusedRow.entry.path);
-        } else if (selection.focusedIndex + 1 < visibleRows.length) {
-          selection.moveSelection(selection.focusedIndex + 1, false);
-        }
-      }
-    } else if (e.key === 'ArrowLeft' && focusedRow) {
-      e.preventDefault();
-      if (focusedRow.entry.kind === 'directory' && focusedRow.isExpanded) {
-        collapseFolder(focusedRow.entry.path);
-      } else if (focusedRow.depth > 0) {
-        const parentIdx = visibleRows.findIndex((r) => r.entry.path === focusedRow.parentPath);
-        if (parentIdx >= 0) selection.moveSelection(parentIdx, false);
-      }
-    } else if (e.key === 'Home') {
-      e.preventDefault();
-      selection.moveSelection(0, e.shiftKey);
-    } else if (e.key === 'End') {
-      e.preventDefault();
-      selection.moveSelection(visibleRows.length - 1, e.shiftKey);
-    } else if (e.key === 'PageDown') {
-      e.preventDefault();
-      selection.moveSelection(selection.focusedIndex + 15, e.shiftKey);
-    } else if (e.key === 'PageUp') {
-      e.preventDefault();
-      selection.moveSelection(selection.focusedIndex - 15, e.shiftKey);
-    } else if (e.key === 'Enter' && selection.selectedEntries.length === 1 && selection.selectedEntries[0]) {
-      e.preventDefault();
-      openEntry(selection.selectedEntries[0]);
-    } else if (e.key === 'Backspace' && listing?.parentPath) {
-      e.preventDefault();
-      navigateTo(listing.parentPath);
-    } else if (e.key === 'F2' && selection.selectedEntries.length === 1 && selection.selectedEntries[0]) {
-      e.preventDefault();
-      setRenamingPath(selection.selectedEntries[0].path);
-    } else if (e.key === 'Delete' && selection.effectiveActionEntries.length > 0) {
-      e.preventDefault();
-      void actions.requestDelete(e.shiftKey);
-    } else if (e.key === 'F5') {
-      e.preventDefault();
-      void loadDirectory(tab.path);
-    } else if (e.key === 'Escape' && filterOpen) {
-      e.preventDefault();
+  const handleKeyDown = useExplorerKeyboard({
+    disabled: Boolean(
+      viewingState ||
+        editingAddress ||
+        renamingPath ||
+        actions.createRequest ||
+        favPopoverMode !== 'none' ||
+        actions.pendingPaste ||
+        pendingDrop ||
+        actions.pendingPermDelete,
+    ),
+    filterOpen,
+    gridColumns: viewMode === 'details' ? 0 : gridColumns,
+    filterInputRef,
+    visibleRows,
+    focusedIndex: selection.focusedIndex,
+    selectedEntries: selection.selectedEntries,
+    effectiveActionCount: selection.effectiveActionEntries.length,
+    parentPath: listing?.parentPath ?? null,
+    onMoveSelection: selection.moveSelection,
+    onSelectAll: () => selection.setSelectedPaths(new Set(visibleRows.map((r) => r.entry.path))),
+    onExpandFolder: expandFolder,
+    onCollapseFolder: collapseFolder,
+    onOpenEntry: openEntry,
+    onOpenInlineEditor: (entry) => openInlineViewer(entry, 'edit'),
+    onTogglePinFocused: handleTogglePinFocused,
+    onNavigateParent: navigateTo,
+    onStartEditAddress: () => setEditingAddress(true),
+    onStartRename: (path) => setRenamingPath(path),
+    onCopy: () => void actions.copyOrCut('copy'),
+    onCut: () => void actions.copyOrCut('cut'),
+    onPaste: () => void actions.requestPaste(),
+    onDelete: (permanent) => void actions.requestDelete(permanent),
+    onRefresh: () => void loadDirectory(tab.path),
+    onCloseFilter: () => {
       setFilterQuery('');
       setFilterOpen(false);
-    } else if (!e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1 && e.key.trim()) {
-      e.preventDefault();
-      setFilterOpen(true);
-      setFilterQuery((prev) => prev + e.key);
-    }
-  };
+    },
+  });
 
-  const currentFavoritedIndex = findFavoriteIndexByPath(favorites, tab.path);
+  const currentIsFavorited = isPathFavorited(favorites, tab.path);
   const dropHoverFolderPath =
     activeFileDrag && activeFileDrag.hoverPaneId === paneId && activeFileDrag.operation !== 'invalid'
       ? activeFileDrag.hoverFolderRowPath
@@ -663,6 +724,16 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
   const contextTargetFavorited = contextFavoritePath
     ? isPathFavorited(favorites, contextFavoritePath)
     : false;
+  const contextPinTargets = contextMenu?.targetEntry
+    ? selection.effectiveActionEntries.length > 0
+      ? selection.effectiveActionEntries
+      : [contextMenu.targetEntry]
+    : [];
+  const contextAllPinned =
+    contextPinTargets.length > 0 &&
+    contextPinTargets.every((entry) =>
+      isItemPinned(pinnedItemsByDir, getParentDirPath(entry.path) || tab.path, entry.name),
+    );
 
   return (
     <div
@@ -671,43 +742,19 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
       tabIndex={0}
       onKeyDown={handleKeyDown}
     >
-      <DriveBar
-        drives={drives}
-        favorites={favorites}
-        currentPath={tab.path}
-        dropHoverTargetDir={dropHoverCrumbOrFavDir}
-        onNavigate={navigateTo}
-        onAddFavorite={() =>
-          setFavoriteModal({
-            mode: 'add',
-            initialLabel: deriveFavoriteLabel(tab.path),
-            initialPath: tab.path,
-          })
-        }
-        onEditFavorite={(index) => {
-          const fav = favorites[index];
-          if (fav) {
-            setFavoriteModal({
-              mode: 'edit',
-              index,
-              initialLabel: fav.label,
-              initialPath: fav.path,
-            });
-          }
-        }}
-        onDeleteFavorite={(index) => favActions.remove(index)}
-        onReorderFavorite={(from, to) => favActions.reorder(from, to)}
-        t={t}
-      />
-
       <AddressBar
+        drives={drives}
         path={tab.path}
         canBack={tab.historyIndex > 0}
         canForward={tab.historyIndex < tab.history.length - 1}
         canUp={Boolean(listing?.parentPath)}
         showHidden={showHiddenFiles}
-        isFavorited={currentFavoritedIndex >= 0}
+        prioritizePinned={prioritizePinnedItems}
+        viewMode={viewMode}
+        isFavorited={currentIsFavorited}
+        isFavoritesHubOpen={favPopoverMode === 'hub'}
         dropHoverTargetDir={dropHoverCrumbOrFavDir}
+        gitBranch={gitBranch}
         editing={editingAddress}
         onStartEdit={() => setEditingAddress(true)}
         onCancelEdit={() => {
@@ -722,31 +769,62 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
         }}
         onRefresh={() => void loadDirectory(tab.path)}
         onToggleHidden={toggleShowHiddenFiles}
-        onToggleFavorite={() => {
-          if (currentFavoritedIndex >= 0) {
-            const fav = favorites[currentFavoritedIndex];
-            if (fav) {
-              setFavoriteModal({
-                mode: 'edit',
-                index: currentFavoritedIndex,
-                initialLabel: fav.label,
-                initialPath: fav.path,
-              });
-            }
-          } else {
-            favActions.add({ label: deriveFavoriteLabel(tab.path), path: tab.path });
-          }
-        }}
+        onTogglePrioritizePinned={pinActions.togglePrioritizePinned}
+        onViewModeChange={(nextMode) => dirPrefActions.setDirViewMode(tab.path, nextMode)}
+        onToggleFavorite={() =>
+          setFavPopoverMode((prev) => (prev === 'add' ? 'none' : 'add'))
+        }
+        onToggleFavoritesHub={() =>
+          setFavPopoverMode((prev) => (prev === 'hub' ? 'none' : 'hub'))
+        }
+        popoverSlot={
+          favPopoverMode === 'add' ? (
+            <FavoriteAddPopover
+              currentPath={tab.path}
+              favorites={favorites}
+              onSaveBookmark={favActions.saveBookmark}
+              onUpdateBookmark={(nodeId, patch) => favActions.updateNode(nodeId, patch)}
+              onCreateFolder={favActions.createFolder}
+              onRemoveNode={favActions.removeNode}
+              onClose={() => {
+                setFavPopoverMode('none');
+                restoreFocus();
+              }}
+              t={t}
+            />
+          ) : favPopoverMode === 'hub' ? (
+            <FavoritesPopover
+              drives={drives}
+              favorites={favorites}
+              currentPath={tab.path}
+              onNavigate={navigateTo}
+              onOpenInNewTab={(nextPath) => {
+                useLayoutStore.getState().addTab(paneId, 'explorer', nextPath);
+              }}
+              onSaveBookmark={favActions.saveBookmark}
+              onCreateFolder={favActions.createFolder}
+              onUpdateNode={favActions.updateNode}
+              onRemoveNode={favActions.removeNode}
+              onMoveNode={favActions.moveNode}
+              onClose={() => {
+                setFavPopoverMode('none');
+                restoreFocus();
+              }}
+              t={t}
+            />
+          ) : null
+        }
         t={t}
       />
 
-      {viewingEntry ? (
+      {viewingState ? (
         <InlineFileViewer
-          entry={viewingEntry}
+          entry={viewingState.entry}
+          initialMarkdownMode={viewingState.initialMarkdownMode}
           api={api}
           isLiveBackend={isLiveBackend}
           onClose={() => {
-            setViewingEntry(null);
+            setViewingState(null);
             requestAnimationFrame(() => containerRef.current?.focus());
           }}
           onSaved={() => void loadDirectory(tab.path)}
@@ -785,73 +863,108 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
             t={t}
           />
 
-          <FileTable
-            rows={visibleRows}
-            selectedPaths={selection.selectedPaths}
-            checkedPaths={selection.checkedPaths}
-            allVisibleChecked={selection.allVisibleChecked}
-            someVisibleChecked={selection.someVisibleChecked}
-            cutPathSet={cutPathSet}
-            sortField={sortField}
-            sortOrder={sortOrder}
-            theme={theme}
-            enableFileColorCoding={enableFileColorCoding}
-            colorRules={colorRules}
-            renamingPath={renamingPath}
-            focusedIndex={selection.focusedIndex}
-            dropHoverFolderPath={dropHoverFolderPath}
-            onSortChange={(field) => {
-              if (sortField === field) {
-                setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
-              } else {
-                setSortField(field);
-                setSortOrder('asc');
-              }
-            }}
-            onToggleCheck={selection.toggleCheck}
-            onToggleCheckAll={selection.toggleCheckAllVisible}
-            onToggleExpand={toggleExpand}
-            onOpenInlineViewer={openInlineViewer}
-            onRowClick={handleRowClick}
-            onRowDoubleClick={openEntry}
-            onRowPointerDown={handleRowPointerDown}
-            onRowContextMenu={(entry, event) => {
-              event.preventDefault();
-              if (entry && !selection.selectedPaths.has(entry.path)) {
-                selection.setSelectedPaths(new Set([entry.path]));
-              }
-              setContextMenu({ x: event.clientX, y: event.clientY, targetEntry: entry });
-            }}
-            onCommitRename={(entry, newName) => {
-              setRenamingPath(null);
-              void actions.commitRename(entry, newName);
-              restoreFocus();
-            }}
-            onCancelRename={() => {
-              setRenamingPath(null);
-              restoreFocus();
-            }}
-            t={t}
-          />
+          {viewMode === 'details' ? (
+            <FileTable
+              rows={visibleRows}
+              selectedPaths={selection.selectedPaths}
+              checkedPaths={selection.checkedPaths}
+              allVisibleChecked={selection.allVisibleChecked}
+              someVisibleChecked={selection.someVisibleChecked}
+              cutPathSet={cutPathSet}
+              sortField={sortField}
+              sortOrder={sortOrder}
+              theme={theme}
+              enableFileColorCoding={enableFileColorCoding}
+              colorRules={colorRules}
+              renamingPath={renamingPath}
+              focusedIndex={selection.focusedIndex}
+              dropHoverFolderPath={dropHoverFolderPath}
+              gitLookup={gitLookup}
+              onSortChange={(field) => {
+                const nextOrder: SortOrder =
+                  sortField === field ? (sortOrder === 'asc' ? 'desc' : 'asc') : 'asc';
+                dirPrefActions.setDirSort(tab.path, field, nextOrder);
+              }}
+              onToggleCheck={selection.toggleCheck}
+              onToggleCheckAll={selection.toggleCheckAllVisible}
+              onToggleExpand={toggleExpand}
+              onTogglePin={pinActions.togglePinItem}
+              onOpenInlineViewer={openInlineViewer}
+              onRowClick={handleRowClick}
+              onRowDoubleClick={openEntry}
+              onRowPointerDown={handleRowPointerDown}
+              onRowContextMenu={(entry, event) => {
+                event.preventDefault();
+                if (entry && !selection.selectedPaths.has(entry.path)) {
+                  selection.setSelectedPaths(new Set([entry.path]));
+                }
+                setContextMenu({ x: event.clientX, y: event.clientY, targetEntry: entry });
+              }}
+              onCommitRename={(entry, newName) => {
+                setRenamingPath(null);
+                void actions.commitRename(entry, newName);
+                restoreFocus();
+              }}
+              onCancelRename={() => {
+                setRenamingPath(null);
+                restoreFocus();
+              }}
+              t={t}
+            />
+          ) : (
+            <FileGrid
+              rows={visibleRows}
+              viewMode={viewMode}
+              api={api}
+              isLiveBackend={isLiveBackend}
+              selectedPaths={selection.selectedPaths}
+              checkedPaths={selection.checkedPaths}
+              cutPathSet={cutPathSet}
+              theme={theme}
+              enableFileColorCoding={enableFileColorCoding}
+              colorRules={colorRules}
+              renamingPath={renamingPath}
+              focusedIndex={selection.focusedIndex}
+              dropHoverFolderPath={dropHoverFolderPath}
+              gitLookup={gitLookup}
+              onColumnsChange={setGridColumns}
+              onToggleCheck={selection.toggleCheck}
+              onTogglePin={pinActions.togglePinItem}
+              onRowClick={handleRowClick}
+              onRowDoubleClick={openEntry}
+              onRowPointerDown={handleRowPointerDown}
+              onRowContextMenu={(entry, event) => {
+                event.preventDefault();
+                if (entry && !selection.selectedPaths.has(entry.path)) {
+                  selection.setSelectedPaths(new Set([entry.path]));
+                }
+                setContextMenu({ x: event.clientX, y: event.clientY, targetEntry: entry });
+              }}
+              onCommitRename={(entry, newName) => {
+                setRenamingPath(null);
+                void actions.commitRename(entry, newName);
+                restoreFocus();
+              }}
+              onCancelRename={() => {
+                setRenamingPath(null);
+                restoreFocus();
+              }}
+              t={t}
+            />
+          )}
 
           {filterOpen && (
-            <div className="qt-explorer-filterbar">
-              <input
-                ref={filterInputRef}
-                className="qt-explorer-filterbar__input"
-                value={filterQuery}
-                placeholder={t('explorer.filterPlaceholder')}
-                onChange={(e) => setFilterQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') {
-                    e.preventDefault();
-                    setFilterQuery('');
-                    setFilterOpen(false);
-                    containerRef.current?.focus();
-                  }
-                }}
-              />
-            </div>
+            <ExplorerFilterBar
+              inputRef={filterInputRef}
+              value={filterQuery}
+              onChange={setFilterQuery}
+              onClose={() => {
+                setFilterQuery('');
+                setFilterOpen(false);
+                containerRef.current?.focus({ preventScroll: true });
+              }}
+              t={t}
+            />
           )}
 
           <div className="qt-explorer-footer">
@@ -874,6 +987,8 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
           menu={contextMenu}
           actionTargetCount={selection.effectiveActionEntries.length}
           canRename={Boolean(contextMenu.targetEntry)}
+          canPinTarget={contextPinTargets.length > 0}
+          isPinTargetPinned={contextAllPinned}
           isFavoriteTarget={Boolean(contextFavoritePath)}
           isTargetAlreadyFavorited={contextTargetFavorited}
           onClose={() => {
@@ -894,12 +1009,21 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
             setTabPath(paneId, dir, tab.id);
             dispatchCommand('pane.toggleMode', { paneId });
           }}
+          onTogglePinTarget={() => {
+            if (contextPinTargets.length === 0) return;
+            pinActions.togglePinItemsBatch(
+              contextPinTargets.map((entry) => ({
+                parentPath: getParentDirPath(entry.path) || tab.path,
+                name: entry.name,
+              })),
+            );
+          }}
           onToggleFavoriteTarget={() => {
             if (!contextFavoritePath) return;
             if (contextTargetFavorited) {
               favActions.removeByPath(contextFavoritePath);
             } else {
-              favActions.add({
+              favActions.saveBookmark(null, {
                 label: deriveFavoriteLabel(contextFavoritePath),
                 path: contextFavoritePath,
               });
@@ -932,35 +1056,6 @@ export function ExplorerPane({ paneId, tab, t }: ExplorerPaneProps) {
             if (!isLiveBackend) return;
             const target = contextMenu.targetEntry?.path ?? tab.path;
             void api.explorerRevealInOs(target).catch((e) => setErrorMsg(String(e)));
-          }}
-          t={t}
-        />
-      )}
-
-      {favoriteModal && (
-        <FavoriteModal
-          state={favoriteModal}
-          onSave={(entry) => {
-            if (favoriteModal.mode === 'edit' && favoriteModal.index !== undefined) {
-              favActions.update(favoriteModal.index, entry);
-            } else {
-              favActions.add(entry);
-            }
-            setFavoriteModal(null);
-            restoreFocus();
-          }}
-          onDelete={
-            favoriteModal.mode === 'edit' && favoriteModal.index !== undefined
-              ? () => {
-                  favActions.remove(favoriteModal.index!);
-                  setFavoriteModal(null);
-                  restoreFocus();
-                }
-              : undefined
-          }
-          onCancel={() => {
-            setFavoriteModal(null);
-            restoreFocus();
           }}
           t={t}
         />

@@ -2,6 +2,8 @@ import type {
   AppSettings,
   CursorStyle,
   LocaleCode,
+  SortField,
+  SortOrder,
   ThemeMode,
   UiDensity,
 } from '@/contracts/generated';
@@ -176,6 +178,43 @@ export function GeneralSettingsTab({
         </div>
       </div>
 
+      <div className="qt-field-row">
+        <div className="qt-field">
+          <label>{t('settings.defaultSortField')}</label>
+          <select
+            className="qt-select"
+            value={draft.explorer.defaultSortField}
+            onChange={(e) =>
+              onChange({
+                ...draft,
+                explorer: { ...draft.explorer, defaultSortField: e.target.value as SortField },
+              })
+            }
+          >
+            <option value="name">{t('explorer.colName')}</option>
+            <option value="modified">{t('explorer.colModified')}</option>
+            <option value="size">{t('explorer.colSize')}</option>
+            <option value="type">{t('explorer.colExt')}</option>
+          </select>
+        </div>
+        <div className="qt-field">
+          <label>{t('settings.defaultSortOrder')}</label>
+          <select
+            className="qt-select"
+            value={draft.explorer.defaultSortOrder}
+            onChange={(e) =>
+              onChange({
+                ...draft,
+                explorer: { ...draft.explorer, defaultSortOrder: e.target.value as SortOrder },
+              })
+            }
+          >
+            <option value="asc">{t('settings.sortOrderAsc')}</option>
+            <option value="desc">{t('settings.sortOrderDesc')}</option>
+          </select>
+        </div>
+      </div>
+
       <div className="qt-card">
         <label className="qt-checkbox">
           <input
@@ -232,6 +271,66 @@ export function GeneralSettingsTab({
         <label className="qt-checkbox">
           <input
             type="checkbox"
+            checked={draft.terminal.notifyOnCommandComplete ?? true}
+            onChange={(e) =>
+              onChange({
+                ...draft,
+                terminal: { ...draft.terminal, notifyOnCommandComplete: e.target.checked },
+              })
+            }
+          />
+          {t('settings.notifyCommandComplete')}
+        </label>
+        <div className="qt-field-row" style={{ marginTop: 4, marginBottom: 4 }}>
+          <div className="qt-field">
+            <label>{t('settings.notifyMinDurationSecs')}</label>
+            <input
+              type="number"
+              min={0}
+              max={600}
+              className="qt-input"
+              value={draft.terminal.notifyMinDurationSecs ?? 5}
+              onChange={(e) =>
+                onChange({
+                  ...draft,
+                  terminal: {
+                    ...draft.terminal,
+                    notifyMinDurationSecs: Math.max(0, Number(e.target.value) || 0),
+                  },
+                })
+              }
+            />
+          </div>
+        </div>
+        <label className="qt-checkbox">
+          <input
+            type="checkbox"
+            checked={draft.terminal.notifyOnBellAndOsc ?? true}
+            onChange={(e) =>
+              onChange({
+                ...draft,
+                terminal: { ...draft.terminal, notifyOnBellAndOsc: e.target.checked },
+              })
+            }
+          />
+          {t('settings.notifyBellAndOsc')}
+        </label>
+        <label className="qt-checkbox">
+          <input
+            type="checkbox"
+            checked={draft.terminal.notifyDesktopToast ?? true}
+            onChange={(e) =>
+              onChange({
+                ...draft,
+                terminal: { ...draft.terminal, notifyDesktopToast: e.target.checked },
+              })
+            }
+          />
+          {t('settings.notifyDesktopToast')}
+        </label>
+        <label className="qt-checkbox">
+          <input
+            type="checkbox"
             checked={draft.explorer.enableFileColorCoding}
             onChange={(e) =>
               onChange({
@@ -241,6 +340,32 @@ export function GeneralSettingsTab({
             }
           />
           {t('settings.enableFileColors')}
+        </label>
+        <label className="qt-checkbox">
+          <input
+            type="checkbox"
+            checked={draft.explorer.foldersFirst}
+            onChange={(e) =>
+              onChange({
+                ...draft,
+                explorer: { ...draft.explorer, foldersFirst: e.target.checked },
+              })
+            }
+          />
+          {t('settings.foldersFirst')}
+        </label>
+        <label className="qt-checkbox">
+          <input
+            type="checkbox"
+            checked={draft.explorer.prioritizePinnedItems ?? true}
+            onChange={(e) =>
+              onChange({
+                ...draft,
+                explorer: { ...draft.explorer, prioritizePinnedItems: e.target.checked },
+              })
+            }
+          />
+          {t('settings.prioritizePinnedItems')}
         </label>
         <label className="qt-checkbox">
           <input

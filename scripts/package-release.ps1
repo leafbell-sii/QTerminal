@@ -19,24 +19,28 @@ $tauriConf = Get-Content (Join-Path $RepoRoot "src-tauri\tauri.conf.json") -Raw 
 $version = $tauriConf.version
 $sidecarDir = Join-Path $RepoRoot "src-tauri\binaries"
 $sidecarTarget = Join-Path $sidecarDir "qterminal-elevated-helper-x86_64-pc-windows-msvc.exe"
+$daemonSidecarTarget = Join-Path $sidecarDir "qterminal-pty-daemon-x86_64-pc-windows-msvc.exe"
 $helperRelease = Join-Path $RepoRoot "target\release\qterminal-elevated-helper.exe"
+$daemonRelease = Join-Path $RepoRoot "target\release\qterminal-pty-daemon.exe"
 $mainRelease = Join-Path $RepoRoot "target\release\qterminal.exe"
 $outDir = Join-Path (Join-Path $RepoRoot "dist-release") ("{0}v" -f $version)
 
-# Step 1: Build elevated helper in release mode
-Write-Host "=== [1/4] Building qterminal-elevated-helper (release) ==="
-$cargoArgs = @("build", "--release", "-p", "qterminal-elevated-helper")
+# Step 1: Build elevated helper and persistent PTY daemon in release mode
+Write-Host "=== [1/4] Building qterminal-elevated-helper & qterminal-pty-daemon (release) ==="
+$cargoArgs = @("build", "--release", "-p", "qterminal-elevated-helper", "-p", "qterminal-pty-daemon")
 if ($Offline) { $cargoArgs += "--offline" }
 & cargo @cargoArgs
 if ($LASTEXITCODE -ne 0) {
-    throw "Failed to build qterminal-elevated-helper (exit code $LASTEXITCODE)"
+    throw "Failed to build sidecar binaries (exit code $LASTEXITCODE)"
 }
 
-# Step 2: Stage sidecar binary for Tauri externalBin
-Write-Host "=== [2/4] Staging sidecar binary ==="
+# Step 2: Stage sidecar binaries for Tauri externalBin
+Write-Host "=== [2/4] Staging sidecar binaries ==="
 New-Item -ItemType Directory -Path $sidecarDir -Force | Out-Null
 Copy-Item -Path $helperRelease -Destination $sidecarTarget -Force
+Copy-Item -Path $daemonRelease -Destination $daemonSidecarTarget -Force
 Write-Host ("Staged: {0} ({1} KB)" -f $sidecarTarget, [math]::Round((Get-Item $sidecarTarget).Length / 1KB, 1))
+Write-Host ("Staged: {0} ({1} KB)" -f $daemonSidecarTarget, [math]::Round((Get-Item $daemonSidecarTarget).Length / 1KB, 1))
 
 # Step 3: Build Tauri release (NSIS installer or --no-bundle)
 Write-Host "=== [3/4] Building QTerminal Tauri release ==="
@@ -66,6 +70,7 @@ if (Test-Path $portableZip) { Remove-Item $portableZip -Force }
 New-Item -ItemType Directory -Path $portableStage -Force | Out-Null
 Copy-Item -Path $mainRelease -Destination (Join-Path $portableStage "QTerminal.exe") -Force
 Copy-Item -Path $helperRelease -Destination (Join-Path $portableStage "qterminal-elevated-helper.exe") -Force
+Copy-Item -Path $daemonRelease -Destination (Join-Path $portableStage "qterminal-pty-daemon.exe") -Force
 New-Item -ItemType File -Path (Join-Path $portableStage "portable.flag") -Force | Out-Null
 @"
 QTerminal v$version (Portable Edition - Windows x64)

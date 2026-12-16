@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createLayoutFromTemplate, type PaneId, type PaneState, type PaneTab } from '@/domain/layout';
 import { decodeBase64ToBytes } from '@/shared/utils/base64';
-import { resolveBroadcastTargets, WebglBudgetManager } from './index';
+import {
+  findTabForSession,
+  reconcilePersistedSessions,
+  resolveBroadcastTargets,
+  WebglBudgetManager,
+} from './index';
 
 function makeTab(id: string, overrides: Partial<PaneTab> = {}): PaneTab {
   return {
@@ -125,5 +130,74 @@ describe('shared/utils/base64', () => {
     const bytes = decodeBase64ToBytes('7JWI64WV');
     const decoded = new TextDecoder().decode(bytes);
     expect(decoded).toBe('안녕');
+  });
+});
+
+describe('domain/terminal/reconcile', () => {
+  it('binds matching daemon sessions to restored tabs and leaves unmatched sessions detached', () => {
+    const panes: Record<PaneId, PaneState> = {
+      'pane-1': {
+        id: 'pane-1',
+        activeTabId: 'pane-1-tab-1',
+        tabs: [makeTab('pane-1-tab-1', { activeView: 'explorer', path: 'C:\\' })],
+      },
+    };
+
+    const result = reconcilePersistedSessions(panes, [
+      {
+        sessionId: 'bg-1',
+        pid: 1001,
+        shellProfileId: 'auto:pwsh',
+        shellKind: 'pwsh',
+        cwd: 'C:\\Projects\\app',
+        initialCwd: 'C:\\',
+        elevated: false,
+        status: 'running',
+        promptState: 'idle',
+        createdAtMs: 1000,
+        paneId: 'pane-1',
+        tabId: 'pane-1-tab-1',
+        attached: false,
+        persistent: true,
+      },
+      {
+        sessionId: 'bg-2',
+        pid: 1002,
+        shellProfileId: 'auto:cmd',
+        shellKind: 'cmd',
+        cwd: 'C:\\Temp',
+        initialCwd: 'C:\\Temp',
+        elevated: false,
+        status: 'running',
+        promptState: 'executing',
+        createdAtMs: 2000,
+        paneId: 'pane-9',
+        tabId: 'pane-9-tab-1',
+        attached: false,
+        persistent: true,
+      },
+    ]);
+
+    expect(result.bindings).toEqual([
+      {
+        paneId: 'pane-1',
+        tabId: 'pane-1-tab-1',
+        sessionId: 'bg-1',
+        cwd: 'C:\\Projects\\app',
+      },
+    ]);
+    expect(result.detachedSessionIds).toEqual(['bg-2']);
+
+    const boundPanes: Record<PaneId, PaneState> = {
+      'pane-1': {
+        ...panes['pane-1']!,
+        tabs: [makeTab('pane-1-tab-1', { terminalSessionId: 'bg-1' })],
+      },
+    };
+    expect(findTabForSession(boundPanes, 'bg-1')).toEqual({
+      paneId: 'pane-1',
+      tabId: 'pane-1-tab-1',
+    });
+    expect(findTabForSession(boundPanes, 'bg-2')).toBeNull();
   });
 });

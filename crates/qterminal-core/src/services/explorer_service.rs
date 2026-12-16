@@ -1,22 +1,27 @@
 use std::sync::Arc;
 
 use qterminal_protocol::{
-    AppResult, BatchOpResult, ClipboardFileEffect, ClipboardFiles, ConflictPolicy,
-    CreateItemResult, DirListing, DriveInfo, ExternalDragEffect, ExternalDragResult,
-    FileContentDto, RenameItemResult, WriteFileResult,
+    AppError, AppErrorCode, AppResult, BatchOpResult, ClipboardFileEffect, ClipboardFiles,
+    ConflictPolicy, CreateItemResult, DirListing, DriveInfo, ExternalDragEffect,
+    ExternalDragResult, FileContentDto, GitDirStatusDto, RenameItemResult, WriteFileResult,
 };
 
 pub const DEFAULT_PREVIEW_MAX_BYTES: u64 = 2 * 1024 * 1024;
 
 use crate::explorer::{sort_entries, validate_windows_filename, SortField, SortOrder};
-use crate::ports::{ClipboardPort, ExternalDragPort, FileSystemPort, IconPort, WatcherPort};
+use crate::ports::{
+    ClipboardPort, ExternalDragPort, FileSystemPort, GitStatusPort, IconPort, ThumbnailPort,
+    WatcherPort,
+};
 
 pub struct ExplorerService {
     fs: Arc<dyn FileSystemPort>,
     clipboard: Arc<dyn ClipboardPort>,
     watcher: Arc<dyn WatcherPort>,
     icons: Arc<dyn IconPort>,
+    thumbnails: Option<Arc<dyn ThumbnailPort>>,
     external_drag: Option<Arc<dyn ExternalDragPort>>,
+    git: Option<Arc<dyn GitStatusPort>>,
 }
 
 impl ExplorerService {
@@ -31,13 +36,32 @@ impl ExplorerService {
             clipboard,
             watcher,
             icons,
+            thumbnails: None,
             external_drag: None,
+            git: None,
         }
+    }
+
+    pub fn with_thumbnail_port(mut self, thumbnails: Arc<dyn ThumbnailPort>) -> Self {
+        self.thumbnails = Some(thumbnails);
+        self
     }
 
     pub fn with_external_drag(mut self, external_drag: Arc<dyn ExternalDragPort>) -> Self {
         self.external_drag = Some(external_drag);
         self
+    }
+
+    pub fn with_git_port(mut self, git: Arc<dyn GitStatusPort>) -> Self {
+        self.git = Some(git);
+        self
+    }
+
+    pub fn get_git_status(&self, path: &str) -> AppResult<GitDirStatusDto> {
+        match &self.git {
+            Some(port) => port.get_dir_status(path),
+            None => Ok(GitDirStatusDto::default()),
+        }
     }
 
     pub fn list_dir(&self, path: &str, include_hidden: bool) -> AppResult<DirListing> {
@@ -136,6 +160,22 @@ impl ExplorerService {
 
     pub fn get_icon_png(&self, icon_key: &str, size: u32) -> AppResult<Vec<u8>> {
         self.icons.get_icon_png(icon_key, size)
+    }
+
+    pub fn get_thumbnail_png(
+        &self,
+        path: &str,
+        size: u32,
+        mtime_ms: i64,
+        file_size: u64,
+    ) -> AppResult<Vec<u8>> {
+        match &self.thumbnails {
+            Some(port) => port.get_thumbnail_png(path, size, mtime_ms, file_size),
+            None => Err(AppError::new(
+                AppErrorCode::InternalError,
+                "error.internalError",
+            )),
+        }
     }
 
     pub fn start_external_drag(&self, paths: &[String]) -> AppResult<ExternalDragResult> {

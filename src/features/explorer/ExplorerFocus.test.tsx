@@ -5,6 +5,7 @@ import type { BackendApi } from '@/contracts/backendApi';
 import type { DirListing } from '@/contracts/generated';
 import { BackendProvider } from '@/shared/backend/BackendContext';
 import { createTranslator } from '@/shared/i18n';
+import { useExplorerStore } from '@/stores/explorerStore';
 import { getActiveTab, useLayoutStore } from '@/stores/layoutStore';
 import { useUiStore } from '@/stores/uiStore';
 import { ExplorerPane } from './ExplorerPane';
@@ -56,6 +57,7 @@ describe('ExplorerPane keyboard pane-focus synchronization regression', () => {
     }
     hosts.length = 0;
     useLayoutStore.getState().resetLayout();
+    useExplorerStore.setState({ filterFocusRequest: null });
     useUiStore.getState().closeModal();
     vi.restoreAllMocks();
   });
@@ -107,18 +109,41 @@ describe('ExplorerPane keyboard pane-focus synchronization regression', () => {
     const pane1Root = host.querySelector<HTMLDivElement>('[data-test-pane="pane-1"] .qt-explorer')!;
     const pane2Root = host.querySelector<HTMLDivElement>('[data-test-pane="pane-2"] .qt-explorer')!;
 
-    // Focus is initially synced to pane-1. Open filter bar on pane-1 by typing 'a'.
+    // Focus is initially synced to pane-1. Plain typing 'a' must NOT open filter bar.
     expect(document.activeElement).toBe(pane1Root);
     await act(async () => {
       pane1Root.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', bubbles: true, cancelable: true }),
       );
     });
+    expect(
+      host.querySelector('[data-test-pane="pane-1"] .qt-explorer-filterbar__input'),
+    ).toBeNull();
+
+    // Opening filter explicitly via Ctrl+Alt+F (requestFilterFocus) opens and auto-focuses input.
+    await act(async () => {
+      useExplorerStore.getState().requestFilterFocus('pane-1');
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
     const pane1Filter = host.querySelector<HTMLInputElement>(
       '[data-test-pane="pane-1"] .qt-explorer-filterbar__input',
     );
     expect(pane1Filter).not.toBeNull();
-    expect(pane1Filter?.value).toBe('a');
+    expect(document.activeElement).toBe(pane1Filter);
+
+    // Pressing Backspace inside the focused filter input must NOT navigate to parent directory.
+    const initialPane1Path = getActiveTab(useLayoutStore.getState().panes['pane-1'])!.path;
+    await act(async () => {
+      pane1Filter!.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Backspace',
+          code: 'Backspace',
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    expect(getActiveTab(useLayoutStore.getState().panes['pane-1'])!.path).toBe(initialPane1Path);
 
     // Keyboard move to pane-2 (Ctrl+Alt+2 / Ctrl+Alt+Right equivalent in layoutStore)
     await act(async () => {
@@ -139,17 +164,16 @@ describe('ExplorerPane keyboard pane-focus synchronization regression', () => {
       host.querySelector('[data-test-pane="pane-1"] .qt-explorer-filterbar__input'),
     ).not.toBeNull();
 
-    // Typing 'b' without any mouse click immediately activates filter input on pane-2
+    // Requesting filter on pane-2 opens & auto-focuses pane-2 filter input
     await act(async () => {
-      document.activeElement?.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', bubbles: true, cancelable: true }),
-      );
+      useExplorerStore.getState().requestFilterFocus('pane-2');
+      await new Promise((resolve) => requestAnimationFrame(resolve));
     });
     const pane2Filter = host.querySelector<HTMLInputElement>(
       '[data-test-pane="pane-2"] .qt-explorer-filterbar__input',
     );
     expect(pane2Filter).not.toBeNull();
-    expect(pane2Filter?.value).toBe('b');
+    expect(document.activeElement).toBe(pane2Filter);
 
     act(() => {
       root.unmount();
@@ -188,16 +212,16 @@ describe('ExplorerPane keyboard pane-focus synchronization regression', () => {
       await Promise.resolve();
     });
 
-    // 1. Focusing a checkbox must NOT block explorer type-to-filter shortcuts
+    // 1. Focusing a checkbox must NOT block explorer shortcuts (Ctrl+Alt+F filter open)
     const checkbox = host.querySelector<HTMLInputElement>('.qt-explorer-checkbox')!;
     expect(checkbox).not.toBeNull();
     checkbox.focus();
     await act(async () => {
-      checkbox.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', bubbles: true, cancelable: true }),
-      );
+      useExplorerStore.getState().requestFilterFocus('pane-1');
+      await new Promise((resolve) => requestAnimationFrame(resolve));
     });
     expect(host.querySelector('.qt-explorer-filterbar__input')).not.toBeNull();
+    expect(document.activeElement).toBe(host.querySelector('.qt-explorer-filterbar__input'));
 
     // 2. ContextMenu Escape must close only the menu without closing the filter bar
     const row = host.querySelector<HTMLDivElement>('.qt-explorer-row')!;
@@ -225,6 +249,91 @@ describe('ExplorerPane keyboard pane-focus synchronization regression', () => {
       await Promise.resolve();
     });
     expect(host.querySelector('.qt-explorer-filterbar__input')).toBeNull();
+
+    act(() => {
+      root.unmount();
+    });
+  });
+
+  it('auto-arms first row on directory load and opens markdown directly in edit mode via Alt+Enter', async () => {
+    useLayoutStore.getState().resetLayout();
+    useLayoutStore.getState().focusPaneByIndex(1);
+
+    const mdListing: DirListing = {
+      path: 'C:\\docs',
+      parentPath: 'C:\\',
+      readTimeMs: 1,
+      entries: [
+        {
+          name: 'notes.md',
+          path: 'C:\\docs\\notes.md',
+          extension: 'md',
+          kind: 'file',
+          sizeBytes: 18,
+          modifiedMs: 1,
+          isHidden: false,
+          isReadOnly: false,
+          isSystem: false,
+          iconKey: 'ext:md',
+        },
+      ],
+    };
+
+    const api = {
+      explorerListDir: vi.fn().mockResolvedValue(mdListing),
+      explorerWatchDir: vi.fn().mockResolvedValue(undefined),
+      explorerUnwatchDir: vi.fn().mockResolvedValue(undefined),
+      onFsDirChanged: vi.fn().mockResolvedValue(() => {}),
+      explorerReadFilePreview: vi.fn().mockResolvedValue({
+        kind: 'text',
+        content: '# Hello\nWorld',
+        sizeBytes: 13,
+        isReadOnly: false,
+        lineEnding: 'LF',
+        encoding: 'UTF-8',
+      }),
+    } as unknown as BackendApi;
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    const t = createTranslator('ko');
+    const baseTab = getActiveTab(useLayoutStore.getState().panes['pane-1'])!;
+
+    await act(async () => {
+      root.render(
+        <BackendProvider api={api} isLiveBackend>
+          <ExplorerPane paneId="pane-1" tab={{ ...baseTab, path: 'C:\\docs' }} t={t} />
+        </BackendProvider>,
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // First row is auto-focused on directory load.
+    const focusedRow = host.querySelector('.qt-explorer-row--focused');
+    expect(focusedRow).not.toBeNull();
+
+    // Pressing Alt+Enter immediately opens the markdown file in edit mode (textarea present).
+    const explorerRoot = host.querySelector<HTMLDivElement>('.qt-explorer')!;
+    await act(async () => {
+      explorerRoot.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          code: 'Enter',
+          altKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(api.explorerReadFilePreview).toHaveBeenCalledWith('C:\\docs\\notes.md', expect.any(Number));
+    const textarea = host.querySelector<HTMLTextAreaElement>('.qt-viewer__textarea');
+    expect(textarea).not.toBeNull();
+    expect(textarea?.value).toBe('# Hello\nWorld');
 
     act(() => {
       root.unmount();

@@ -83,7 +83,7 @@ describe('keybindingRouter terminal context & Ctrl+Shift+V regression', () => {
     expect(repeatDown.defaultPrevented).toBe(true);
     expect(pasteSpy).toHaveBeenCalledTimes(1);
 
-    // Plain Ctrl+C must pass straight through to the shell.
+    // Plain Ctrl+C and Ctrl+W must pass straight through to the shell.
     const ctrlC = new KeyboardEvent('keydown', {
       code: 'KeyC',
       key: 'c',
@@ -94,6 +94,85 @@ describe('keybindingRouter terminal context & Ctrl+Shift+V regression', () => {
     xtermTextarea.dispatchEvent(ctrlC);
     expect(ctrlC.defaultPrevented).toBe(false);
 
+    const ctrlW = new KeyboardEvent('keydown', {
+      code: 'KeyW',
+      key: 'w',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    xtermTextarea.dispatchEvent(ctrlW);
+    expect(ctrlW.defaultPrevented).toBe(false);
+
+    // Alt+Arrow and Ctrl+T must work globally even when terminal is focused.
+    const focusDirSpy = vi.fn();
+    const tabNewSpy = vi.fn();
+    const unsubDir = commandBus.register('pane.focusDirection', focusDirSpy);
+    const unsubTab = commandBus.register('tab.new', tabNewSpy);
+
+    const altRight = new KeyboardEvent('keydown', {
+      code: 'ArrowRight',
+      key: 'ArrowRight',
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    xtermTextarea.dispatchEvent(altRight);
+    expect(altRight.defaultPrevented).toBe(true);
+    expect(focusDirSpy).toHaveBeenCalledWith({ direction: 'right' });
+
+    const ctrlT = new KeyboardEvent('keydown', {
+      code: 'KeyT',
+      key: 't',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    xtermTextarea.dispatchEvent(ctrlT);
+    expect(ctrlT.defaultPrevented).toBe(true);
+    expect(tabNewSpy).toHaveBeenCalledTimes(1);
+
+    unsubDir();
+    unsubTab();
+    unsub();
+  });
+
+  it('dispatches explorer.openFilter on Ctrl+Alt+F only in explorer context', () => {
+    const filterSpy = vi.fn();
+    const unsub = commandBus.register('explorer.openFilter', filterSpy);
+    cleanupRouter = attachKeybindingRouter(DEFAULT_KEYBINDINGS);
+
+    // Currently in terminal context -> must NOT intercept Ctrl+Alt+F
+    const inTerm = new KeyboardEvent('keydown', {
+      code: 'KeyF',
+      key: 'f',
+      ctrlKey: true,
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    xtermTextarea.dispatchEvent(inTerm);
+    expect(inTerm.defaultPrevented).toBe(false);
+    expect(filterSpy).not.toHaveBeenCalled();
+
+    // Switch focused pane back to explorer context -> must dispatch explorer.openFilter
+    const state = useLayoutStore.getState();
+    state.togglePaneMode(state.focusedPaneId);
+    const explorerDiv = document.createElement('div');
+    document.body.appendChild(explorerDiv);
+    const inExplorer = new KeyboardEvent('keydown', {
+      code: 'KeyF',
+      key: 'f',
+      ctrlKey: true,
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    explorerDiv.dispatchEvent(inExplorer);
+    expect(inExplorer.defaultPrevented).toBe(true);
+    expect(filterSpy).toHaveBeenCalledTimes(1);
+
+    explorerDiv.remove();
     unsub();
   });
 });

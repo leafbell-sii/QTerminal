@@ -73,14 +73,33 @@ export function naturalCompare(a: string, b: string): number {
   return lenA - lenB;
 }
 
+export interface SortPinOptions {
+  pinnedNames?: ReadonlySet<string>;
+  prioritizePinned?: boolean;
+}
+
 export function sortFileEntries(
   entries: readonly FileEntry[],
   field: SortField,
   order: SortOrder,
   foldersFirst = true,
+  pinOptions?: SortPinOptions,
 ): FileEntry[] {
   const dir = order === 'asc' ? 1 : -1;
+  const usePinnedPriority = Boolean(
+    pinOptions?.prioritizePinned && pinOptions.pinnedNames && pinOptions.pinnedNames.size > 0,
+  );
+  const pinnedNames = pinOptions?.pinnedNames;
+
   return [...entries].sort((a, b) => {
+    if (usePinnedPriority && pinnedNames) {
+      const aPinned = pinnedNames.has(a.name.toLowerCase());
+      const bPinned = pinnedNames.has(b.name.toLowerCase());
+      if (aPinned !== bPinned) {
+        return aPinned ? -1 : 1;
+      }
+    }
+
     if (foldersFirst) {
       const aDir = a.kind === 'directory';
       const bDir = b.kind === 'directory';

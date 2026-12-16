@@ -1,12 +1,13 @@
 import { useCallback } from 'react';
 import type { BackendApi } from '@/contracts/backendApi';
-import type { FavoriteEntry } from '@/contracts/generated';
+import type { FavoriteNode } from '@/contracts/generated';
 import {
-  addFavorite,
-  findFavoriteIndexByPath,
-  moveFavorite,
-  removeFavorite,
-  updateFavorite,
+  addFolder,
+  moveFavoriteNode,
+  removeBookmarkByPath,
+  removeFavoriteNode,
+  updateFavoriteNode,
+  upsertBookmark,
 } from '@/domain/explorer';
 import { useExplorerStore } from '@/stores/explorerStore';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -19,7 +20,7 @@ interface UseFavoritesActionsParams {
 
 export function useFavoritesActions({ api, isLiveBackend, onError }: UseFavoritesActionsParams) {
   const persistFavorites = useCallback(
-    async (nextFavorites: FavoriteEntry[]) => {
+    async (nextFavorites: FavoriteNode[]) => {
       const prevSettings = useSettingsStore.getState().settings;
       const nextSettings = {
         ...prevSettings,
@@ -42,26 +43,39 @@ export function useFavoritesActions({ api, isLiveBackend, onError }: UseFavorite
     [api, isLiveBackend, onError],
   );
 
-  const add = useCallback(
-    (entry: FavoriteEntry) => {
+  const saveBookmark = useCallback(
+    (parentFolderId: string | null, entry: { label: string; path: string }) => {
       const current = useExplorerStore.getState().favorites;
-      void persistFavorites(addFavorite(current, entry));
+      void persistFavorites(upsertBookmark(current, parentFolderId, entry));
     },
     [persistFavorites],
   );
 
-  const update = useCallback(
-    (index: number, entry: FavoriteEntry) => {
+  const createFolder = useCallback(
+    (parentFolderId: string | null, name: string): string => {
       const current = useExplorerStore.getState().favorites;
-      void persistFavorites(updateFavorite(current, index, entry));
+      const { nodes, createdId } = addFolder(current, parentFolderId, name);
+      void persistFavorites(nodes);
+      return createdId;
     },
     [persistFavorites],
   );
 
-  const remove = useCallback(
-    (index: number) => {
+  const updateNode = useCallback(
+    (
+      nodeId: string,
+      patch: { name?: string; label?: string; path?: string; parentFolderId?: string | null },
+    ) => {
       const current = useExplorerStore.getState().favorites;
-      void persistFavorites(removeFavorite(current, index));
+      void persistFavorites(updateFavoriteNode(current, nodeId, patch));
+    },
+    [persistFavorites],
+  );
+
+  const removeNode = useCallback(
+    (nodeId: string) => {
+      const current = useExplorerStore.getState().favorites;
+      void persistFavorites(removeFavoriteNode(current, nodeId));
     },
     [persistFavorites],
   );
@@ -69,27 +83,33 @@ export function useFavoritesActions({ api, isLiveBackend, onError }: UseFavorite
   const removeByPath = useCallback(
     (path: string) => {
       const current = useExplorerStore.getState().favorites;
-      const idx = findFavoriteIndexByPath(current, path);
-      if (idx >= 0) {
-        void persistFavorites(removeFavorite(current, idx));
-      }
+      void persistFavorites(removeBookmarkByPath(current, path));
     },
     [persistFavorites],
   );
 
-  const reorder = useCallback(
-    (fromIndex: number, toIndex: number) => {
+  const moveNode = useCallback(
+    (sourceId: string, targetParentId: string | null, targetIndex?: number) => {
       const current = useExplorerStore.getState().favorites;
-      void persistFavorites(moveFavorite(current, fromIndex, toIndex));
+      void persistFavorites(moveFavoriteNode(current, sourceId, targetParentId, targetIndex));
+    },
+    [persistFavorites],
+  );
+
+  const replaceAll = useCallback(
+    (nextNodes: FavoriteNode[]) => {
+      void persistFavorites(nextNodes);
     },
     [persistFavorites],
   );
 
   return {
-    add,
-    update,
-    remove,
+    saveBookmark,
+    createFolder,
+    updateNode,
+    removeNode,
     removeByPath,
-    reorder,
+    moveNode,
+    replaceAll,
   };
 }

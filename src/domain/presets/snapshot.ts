@@ -6,8 +6,10 @@ import type {
   PresetTabDto,
   SessionState,
   WindowBounds,
+  WorkspaceSessionDto,
 } from '@/contracts/generated';
 import type { LayoutNode, PaneId, PaneState, PaneTab } from '@/domain/layout';
+import type { WorkspaceId, WorkspaceSession } from '@/domain/workspace';
 
 export interface StartupCommandPreview {
   paneId: PaneId;
@@ -60,6 +62,7 @@ export function panesToDto(panes: Record<PaneId, PaneState>): Record<string, Pre
   for (const [paneId, pane] of Object.entries(panes)) {
     out[paneId] = {
       activeTabId: pane.activeTabId,
+      kind: pane.kind ?? 'normal',
       tabs: pane.tabs.map(
         (tab): PresetTabDto => ({
           id: tab.id,
@@ -71,6 +74,7 @@ export function panesToDto(panes: Record<PaneId, PaneState>): Record<string, Pre
           keepAliveOnSwitch: tab.keepAliveOnSwitch,
           startupCommand: tab.startupCommand ?? null,
           startupCommandWaitForPrompt: tab.startupCommandWaitForPrompt ?? true,
+          ...(tab.customTitle ? { customTitle: tab.customTitle } : {}),
         }),
       ),
     };
@@ -104,11 +108,13 @@ export function dtoToPanes(
         pendingSyncPath: null,
         startupCommand: runStartup ? (tabDto.startupCommand ?? null) : null,
         startupCommandWaitForPrompt: tabDto.startupCommandWaitForPrompt,
+        customTitle: tabDto.customTitle ?? null,
       };
     });
     const fallbackActive = tabs[0]?.id ?? paneDto.activeTabId;
     out[paneId] = {
       id: paneId,
+      kind: paneDto.kind === 'session_list' ? 'session_list' : 'normal',
       tabs,
       activeTabId: tabs.some((t) => t.id === paneDto.activeTabId)
         ? paneDto.activeTabId
@@ -140,19 +146,25 @@ export function buildPresetFromWorkspace(params: {
   };
 }
 
-export function buildSessionFromWorkspace(params: {
-  activePresetId: string | null;
-  activePaneId: PaneId;
-  zoomedPaneId: PaneId | null;
-  root: LayoutNode;
-  panes: Record<PaneId, PaneState>;
+export function buildSessionFromWorkspaces(params: {
+  activeWorkspaceId: WorkspaceId;
+  workspaces: readonly WorkspaceSession[];
   windowBounds?: WindowBounds;
 }): SessionState {
+  const workspacesDto: WorkspaceSessionDto[] = params.workspaces.map((ws) => ({
+    id: ws.id,
+    name: ws.name,
+    activePresetId: ws.activePresetId,
+    activePaneId: ws.focusedPaneId,
+    zoomedPaneId: ws.zoomedPaneId,
+    layout: layoutToDto(ws.root),
+    panes: panesToDto(ws.panes),
+  }));
+
   return {
-    schemaVersion: 1,
-    activePresetId: params.activePresetId,
-    activePaneId: params.activePaneId,
-    zoomedPaneId: params.zoomedPaneId,
+    schemaVersion: 2,
+    activeWorkspaceId: params.activeWorkspaceId,
+    workspaces: workspacesDto,
     window: params.windowBounds ?? {
       width: 1440,
       height: 900,
@@ -160,8 +172,6 @@ export function buildSessionFromWorkspace(params: {
       y: 80,
       maximized: false,
     },
-    layout: layoutToDto(params.root),
-    panes: panesToDto(params.panes),
   };
 }
 

@@ -7,6 +7,7 @@
   color-scheme: dark;
 
   /* Frame budget & compact density dimensions */
+  --titlebar-height: 34px;
   --toolbar-height: 34px;
   --broadcast-banner-height: 26px;
   --pane-tabbar-height: 26px;
@@ -60,6 +61,22 @@
   --status-danger: #f87171;
   --status-warning: #fbbf24;
   --status-info: #60a5fa;
+
+  /* In-viewer search highlights */
+  --search-match-bg: rgba(251, 191, 36, 0.28);
+  --search-match-active-bg: #f59e0b;
+  --search-match-active-text: #0d1117;
+
+  /* Git status indicators */
+  --git-modified: #e2b93d;
+  --git-added: #4ade80;
+  --git-untracked: #34d399;
+  --git-deleted: #f87171;
+  --git-renamed: #38bdf8;
+  --git-conflicted: #fb7185;
+  --git-branch-bg: rgba(56, 189, 248, 0.14);
+  --git-branch-border: rgba(56, 189, 248, 0.32);
+  --git-branch-text: #7dd3fc;
 }
 
 [data-theme='light'] {
@@ -99,6 +116,22 @@
   --status-danger: #dc2626;
   --status-warning: #d97706;
   --status-info: #2563eb;
+
+  /* In-viewer search highlights */
+  --search-match-bg: rgba(245, 158, 11, 0.26);
+  --search-match-active-bg: #d97706;
+  --search-match-active-text: #ffffff;
+
+  /* Git status indicators */
+  --git-modified: #b45309;
+  --git-added: #15803d;
+  --git-untracked: #047857;
+  --git-deleted: #dc2626;
+  --git-renamed: #0284c7;
+  --git-conflicted: #e11d48;
+  --git-branch-bg: rgba(2, 132, 199, 0.1);
+  --git-branch-border: rgba(2, 132, 199, 0.28);
+  --git-branch-text: #0369a1;
 }
 
 [data-density='comfortable'] {

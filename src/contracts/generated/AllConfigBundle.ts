@@ -2,6 +2,7 @@
 import type { AppSettings } from "./AppSettings";
 import type { FileColorConfig } from "./FileColorConfig";
 import type { KeybindingOverridesFile } from "./KeybindingOverridesFile";
+import type { KnownFoldersDto } from "./KnownFoldersDto";
 import type { SessionState } from "./SessionState";
 
-export type AllConfigBundle = { settings: AppSettings, keybindings: KeybindingOverridesFile, fileColors: FileColorConfig, session: SessionState | null, dataDir: string, isPortable: boolean, };
+export type AllConfigBundle = { settings: AppSettings, keybindings: KeybindingOverridesFile, fileColors: FileColorConfig, session: SessionState | null, dataDir: string, isPortable: boolean, knownFolders: KnownFoldersDto, };

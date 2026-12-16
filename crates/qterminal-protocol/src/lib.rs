@@ -1,3 +1,4 @@
+pub mod daemon_wire;
 pub mod error;
 pub mod explorer;
 pub mod helper_wire;
@@ -6,12 +7,16 @@ pub mod settings;
 pub mod system;
 pub mod terminal;
 
+pub use daemon_wire::{
+    DaemonMetadataFile, DaemonRequest, DaemonResponse, DaemonSpawnSpec, DAEMON_PROTOCOL_VERSION,
+};
 pub use error::{AppError, AppErrorCode, AppResult};
 pub use explorer::{
     BatchOpFailure, BatchOpResult, ClipboardFileEffect, ClipboardFiles, ConflictPolicy,
     CreateItemResult, DirListing, DriveInfo, DriveType, EntryKind, ExternalDragEffect,
     ExternalDragResult, FileColorConfig, FileColorRule, FileContentDto, FileEntry, FilePreviewKind,
-    FsDirChangedEvent, RenameItemResult, WriteFileResult,
+    FsDirChangedEvent, GitDirStatusDto, GitFileStatus, GitStatusEntry, KnownFoldersDto,
+    RenameItemResult, WriteFileResult,
 };
 pub use helper_wire::{
     read_frame, write_frame, HelperRequest, HelperResponse, HelperSpawnSpec,
@@ -20,19 +25,23 @@ pub use helper_wire::{
 pub use preset::{
     DuplicatePolicy, ExternalAppActionOutcome, ExternalAppActionStatus, ExternalAppApplyReport,
     ExternalAppConfig, ExternalAppStatusChangedEvent, LayoutNodeDto, OnPresetSwitchPolicy,
-    PaneViewModeDto, Preset, PresetPaneDto, PresetSummary, PresetTabDto, SplitDirectionDto,
-    TrackedProcessDto, PRESET_SCHEMA_VERSION,
+    PaneKindDto, PaneViewModeDto, Preset, PresetPaneDto, PresetSummary, PresetTabDto,
+    SplitDirectionDto, TrackedProcessDto, PRESET_SCHEMA_VERSION,
 };
 pub use settings::{
-    AllConfigBundle, AppSettings, CursorStyle, ExplorerSettings, FavoriteEntry, FontSettings,
-    KeybindingOverridesFile, LocaleCode, SessionState, SortField, SortOrder, StartupSettings,
-    TerminalSettings, ThemeMode, UiDensity, WindowBounds, FILE_COLORS_SCHEMA_VERSION,
+    AllConfigBundle, AppSettings, CursorStyle, DirSortPreference, DirViewModePreference,
+    ExplorerSettings, ExplorerViewMode, FavoriteNode, FontSettings, KeybindingOverridesFile,
+    LocaleCode, SessionState, SortField, SortOrder, StartupSettings, TerminalSettings, ThemeMode,
+    UiDensity, WindowBounds, WindowStateFile, WorkspaceSessionDto, FILE_COLORS_SCHEMA_VERSION,
     KEYBINDINGS_SCHEMA_VERSION, SESSION_SCHEMA_VERSION, SETTINGS_SCHEMA_VERSION,
+    WINDOW_STATE_SCHEMA_VERSION,
 };
-pub use system::AppHealthDto;
+pub use system::{AppHealthDto, DesktopNotificationRequest, SleepPreventionStateDto};
 pub use terminal::{
-    CwdChangeSource, ElevatedHelperDisconnectedEvent, PromptState, PtyStreamEvent, ShellKind,
-    ShellProfile, SyncCdReason, TerminalFormatDropPathsResponse, TerminalSpawnRequest,
+    BackgroundTerminalDto, CwdChangeSource, ElevatedHelperDisconnectedEvent, PromptState,
+    PtyStreamEvent, ShellKind, ShellProfile, SyncCdReason, TerminalAttachResponse,
+    TerminalFormatDropPathsResponse, TerminalNotificationEvent, TerminalNotificationKind,
+    TerminalSessionStatus, TerminalSessionsChangedEvent, TerminalSpawnRequest,
     TerminalSpawnResponse, TerminalSyncCdResponse,
 };
 
@@ -44,21 +53,26 @@ mod contract_export {
     use ts_rs::TS;
 
     use crate::{
-        AllConfigBundle, AppError, AppErrorCode, AppHealthDto, AppSettings, BatchOpFailure,
-        BatchOpResult, ClipboardFileEffect, ClipboardFiles, ConflictPolicy, CreateItemResult,
-        CursorStyle, CwdChangeSource, DirListing, DriveInfo, DriveType, DuplicatePolicy,
-        ElevatedHelperDisconnectedEvent, EntryKind, ExplorerSettings, ExternalAppActionOutcome,
-        ExternalAppActionStatus, ExternalAppApplyReport, ExternalAppConfig,
-        ExternalAppStatusChangedEvent, ExternalDragEffect, ExternalDragResult, FavoriteEntry,
-        FileColorConfig, FileColorRule,
-        FileContentDto, FileEntry, FilePreviewKind, FontSettings, FsDirChangedEvent,
-        KeybindingOverridesFile, LayoutNodeDto, LocaleCode,
-        OnPresetSwitchPolicy, PaneViewModeDto, Preset, PresetPaneDto, PresetSummary, PresetTabDto,
+        AllConfigBundle, AppError, AppErrorCode, AppHealthDto, AppSettings, BackgroundTerminalDto,
+        BatchOpFailure, BatchOpResult, ClipboardFileEffect, ClipboardFiles, ConflictPolicy,
+        CreateItemResult, CursorStyle, CwdChangeSource, DesktopNotificationRequest, DirListing,
+        DirSortPreference, DirViewModePreference, DriveInfo, DriveType, DuplicatePolicy,
+        ElevatedHelperDisconnectedEvent, EntryKind, ExplorerSettings, ExplorerViewMode,
+        ExternalAppActionOutcome, ExternalAppActionStatus, ExternalAppApplyReport,
+        ExternalAppConfig, ExternalAppStatusChangedEvent, ExternalDragEffect, ExternalDragResult,
+        FavoriteNode, FileColorConfig, FileColorRule, FileContentDto, FileEntry, FilePreviewKind,
+        FontSettings, FsDirChangedEvent, GitDirStatusDto, GitFileStatus, GitStatusEntry,
+        KeybindingOverridesFile, KnownFoldersDto, LayoutNodeDto,
+        LocaleCode,
+        OnPresetSwitchPolicy, PaneKindDto, PaneViewModeDto, Preset, PresetPaneDto, PresetSummary,
+        PresetTabDto,
         PromptState, PtyStreamEvent, RenameItemResult, SessionState, ShellKind, ShellProfile,
-        SortField, SortOrder, SplitDirectionDto, StartupSettings, SyncCdReason,
-        TerminalFormatDropPathsResponse, TerminalSettings, TerminalSpawnRequest,
+        SleepPreventionStateDto, SortField, SortOrder, SplitDirectionDto, StartupSettings,
+        SyncCdReason, TerminalAttachResponse, TerminalFormatDropPathsResponse,
+        TerminalNotificationEvent, TerminalNotificationKind, TerminalSessionStatus,
+        TerminalSessionsChangedEvent, TerminalSettings, TerminalSpawnRequest,
         TerminalSpawnResponse, TerminalSyncCdResponse, ThemeMode, TrackedProcessDto, UiDensity,
-        WindowBounds, WriteFileResult,
+        WindowBounds, WindowStateFile, WorkspaceSessionDto, WriteFileResult,
     };
 
     fn export_dir() -> PathBuf {
@@ -75,6 +89,9 @@ mod contract_export {
         AppErrorCode::export_all_to(&out_dir).expect("export AppErrorCode");
         AppError::export_all_to(&out_dir).expect("export AppError");
         AppHealthDto::export_all_to(&out_dir).expect("export AppHealthDto");
+        SleepPreventionStateDto::export_all_to(&out_dir).expect("export SleepPreventionStateDto");
+        DesktopNotificationRequest::export_all_to(&out_dir)
+            .expect("export DesktopNotificationRequest");
         EntryKind::export_all_to(&out_dir).expect("export EntryKind");
         FileEntry::export_all_to(&out_dir).expect("export FileEntry");
         DirListing::export_all_to(&out_dir).expect("export DirListing");
@@ -88,6 +105,7 @@ mod contract_export {
         RenameItemResult::export_all_to(&out_dir).expect("export RenameItemResult");
         CreateItemResult::export_all_to(&out_dir).expect("export CreateItemResult");
         FsDirChangedEvent::export_all_to(&out_dir).expect("export FsDirChangedEvent");
+        KnownFoldersDto::export_all_to(&out_dir).expect("export KnownFoldersDto");
         FileColorRule::export_all_to(&out_dir).expect("export FileColorRule");
         FileColorConfig::export_all_to(&out_dir).expect("export FileColorConfig");
         FilePreviewKind::export_all_to(&out_dir).expect("export FilePreviewKind");
@@ -95,6 +113,9 @@ mod contract_export {
         ExternalDragEffect::export_all_to(&out_dir).expect("export ExternalDragEffect");
         ExternalDragResult::export_all_to(&out_dir).expect("export ExternalDragResult");
         WriteFileResult::export_all_to(&out_dir).expect("export WriteFileResult");
+        GitFileStatus::export_all_to(&out_dir).expect("export GitFileStatus");
+        GitStatusEntry::export_all_to(&out_dir).expect("export GitStatusEntry");
+        GitDirStatusDto::export_all_to(&out_dir).expect("export GitDirStatusDto");
         ShellKind::export_all_to(&out_dir).expect("export ShellKind");
         ShellProfile::export_all_to(&out_dir).expect("export ShellProfile");
         TerminalSpawnRequest::export_all_to(&out_dir).expect("export TerminalSpawnRequest");
@@ -108,7 +129,17 @@ mod contract_export {
             .expect("export TerminalFormatDropPathsResponse");
         ElevatedHelperDisconnectedEvent::export_all_to(&out_dir)
             .expect("export ElevatedHelperDisconnectedEvent");
+        TerminalSessionStatus::export_all_to(&out_dir).expect("export TerminalSessionStatus");
+        BackgroundTerminalDto::export_all_to(&out_dir).expect("export BackgroundTerminalDto");
+        TerminalAttachResponse::export_all_to(&out_dir).expect("export TerminalAttachResponse");
+        TerminalSessionsChangedEvent::export_all_to(&out_dir)
+            .expect("export TerminalSessionsChangedEvent");
+        TerminalNotificationKind::export_all_to(&out_dir)
+            .expect("export TerminalNotificationKind");
+        TerminalNotificationEvent::export_all_to(&out_dir)
+            .expect("export TerminalNotificationEvent");
         SplitDirectionDto::export_all_to(&out_dir).expect("export SplitDirectionDto");
+        PaneKindDto::export_all_to(&out_dir).expect("export PaneKindDto");
         PaneViewModeDto::export_all_to(&out_dir).expect("export PaneViewModeDto");
         LayoutNodeDto::export_all_to(&out_dir).expect("export LayoutNodeDto");
         PresetTabDto::export_all_to(&out_dir).expect("export PresetTabDto");
@@ -130,15 +161,20 @@ mod contract_export {
         UiDensity::export_all_to(&out_dir).expect("export UiDensity");
         SortField::export_all_to(&out_dir).expect("export SortField");
         SortOrder::export_all_to(&out_dir).expect("export SortOrder");
+        ExplorerViewMode::export_all_to(&out_dir).expect("export ExplorerViewMode");
+        DirSortPreference::export_all_to(&out_dir).expect("export DirSortPreference");
+        DirViewModePreference::export_all_to(&out_dir).expect("export DirViewModePreference");
         CursorStyle::export_all_to(&out_dir).expect("export CursorStyle");
         FontSettings::export_all_to(&out_dir).expect("export FontSettings");
-        FavoriteEntry::export_all_to(&out_dir).expect("export FavoriteEntry");
+        FavoriteNode::export_all_to(&out_dir).expect("export FavoriteNode");
         ExplorerSettings::export_all_to(&out_dir).expect("export ExplorerSettings");
         TerminalSettings::export_all_to(&out_dir).expect("export TerminalSettings");
         StartupSettings::export_all_to(&out_dir).expect("export StartupSettings");
         AppSettings::export_all_to(&out_dir).expect("export AppSettings");
         KeybindingOverridesFile::export_all_to(&out_dir).expect("export KeybindingOverridesFile");
         WindowBounds::export_all_to(&out_dir).expect("export WindowBounds");
+        WindowStateFile::export_all_to(&out_dir).expect("export WindowStateFile");
+        WorkspaceSessionDto::export_all_to(&out_dir).expect("export WorkspaceSessionDto");
         SessionState::export_all_to(&out_dir).expect("export SessionState");
         AllConfigBundle::export_all_to(&out_dir).expect("export AllConfigBundle");
 
@@ -150,6 +186,7 @@ export type { AppError } from './AppError';
 export type { AppErrorCode } from './AppErrorCode';
 export type { AppHealthDto } from './AppHealthDto';
 export type { AppSettings } from './AppSettings';
+export type { BackgroundTerminalDto } from './BackgroundTerminalDto';
 export type { BatchOpFailure } from './BatchOpFailure';
 export type { BatchOpResult } from './BatchOpResult';
 export type { ClipboardFileEffect } from './ClipboardFileEffect';
@@ -158,13 +195,17 @@ export type { ConflictPolicy } from './ConflictPolicy';
 export type { CreateItemResult } from './CreateItemResult';
 export type { CursorStyle } from './CursorStyle';
 export type { CwdChangeSource } from './CwdChangeSource';
+export type { DesktopNotificationRequest } from './DesktopNotificationRequest';
 export type { DirListing } from './DirListing';
+export type { DirSortPreference } from './DirSortPreference';
+export type { DirViewModePreference } from './DirViewModePreference';
 export type { DriveInfo } from './DriveInfo';
 export type { DriveType } from './DriveType';
 export type { DuplicatePolicy } from './DuplicatePolicy';
 export type { ElevatedHelperDisconnectedEvent } from './ElevatedHelperDisconnectedEvent';
 export type { EntryKind } from './EntryKind';
 export type { ExplorerSettings } from './ExplorerSettings';
+export type { ExplorerViewMode } from './ExplorerViewMode';
 export type { ExternalAppActionOutcome } from './ExternalAppActionOutcome';
 export type { ExternalAppActionStatus } from './ExternalAppActionStatus';
 export type { ExternalAppApplyReport } from './ExternalAppApplyReport';
@@ -172,7 +213,7 @@ export type { ExternalAppConfig } from './ExternalAppConfig';
 export type { ExternalAppStatusChangedEvent } from './ExternalAppStatusChangedEvent';
 export type { ExternalDragEffect } from './ExternalDragEffect';
 export type { ExternalDragResult } from './ExternalDragResult';
-export type { FavoriteEntry } from './FavoriteEntry';
+export type { FavoriteNode } from './FavoriteNode';
 export type { FileColorConfig } from './FileColorConfig';
 export type { FileColorRule } from './FileColorRule';
 export type { FileContentDto } from './FileContentDto';
@@ -180,10 +221,15 @@ export type { FileEntry } from './FileEntry';
 export type { FilePreviewKind } from './FilePreviewKind';
 export type { FontSettings } from './FontSettings';
 export type { FsDirChangedEvent } from './FsDirChangedEvent';
+export type { GitDirStatusDto } from './GitDirStatusDto';
+export type { GitFileStatus } from './GitFileStatus';
+export type { GitStatusEntry } from './GitStatusEntry';
 export type { KeybindingOverridesFile } from './KeybindingOverridesFile';
+export type { KnownFoldersDto } from './KnownFoldersDto';
 export type { LayoutNodeDto } from './LayoutNodeDto';
 export type { LocaleCode } from './LocaleCode';
 export type { OnPresetSwitchPolicy } from './OnPresetSwitchPolicy';
+export type { PaneKindDto } from './PaneKindDto';
 export type { PaneViewModeDto } from './PaneViewModeDto';
 export type { Preset } from './Preset';
 export type { PresetPaneDto } from './PresetPaneDto';
@@ -195,12 +241,18 @@ export type { RenameItemResult } from './RenameItemResult';
 export type { SessionState } from './SessionState';
 export type { ShellKind } from './ShellKind';
 export type { ShellProfile } from './ShellProfile';
+export type { SleepPreventionStateDto } from './SleepPreventionStateDto';
 export type { SortField } from './SortField';
 export type { SortOrder } from './SortOrder';
 export type { SplitDirectionDto } from './SplitDirectionDto';
 export type { StartupSettings } from './StartupSettings';
 export type { SyncCdReason } from './SyncCdReason';
+export type { TerminalAttachResponse } from './TerminalAttachResponse';
 export type { TerminalFormatDropPathsResponse } from './TerminalFormatDropPathsResponse';
+export type { TerminalNotificationEvent } from './TerminalNotificationEvent';
+export type { TerminalNotificationKind } from './TerminalNotificationKind';
+export type { TerminalSessionStatus } from './TerminalSessionStatus';
+export type { TerminalSessionsChangedEvent } from './TerminalSessionsChangedEvent';
 export type { TerminalSettings } from './TerminalSettings';
 export type { TerminalSpawnRequest } from './TerminalSpawnRequest';
 export type { TerminalSpawnResponse } from './TerminalSpawnResponse';
@@ -209,6 +261,8 @@ export type { ThemeMode } from './ThemeMode';
 export type { TrackedProcessDto } from './TrackedProcessDto';
 export type { UiDensity } from './UiDensity';
 export type { WindowBounds } from './WindowBounds';
+export type { WindowStateFile } from './WindowStateFile';
+export type { WorkspaceSessionDto } from './WorkspaceSessionDto';
 export type { WriteFileResult } from './WriteFileResult';
 ";
         fs::write(out_dir.join("index.ts"), index_content)

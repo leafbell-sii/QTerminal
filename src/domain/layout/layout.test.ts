@@ -1,21 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SPLIT_RATIO,
+  LAYOUT_TEMPLATE_GROUPS,
   LAYOUT_TEMPLATE_IDS,
   MAX_SPLIT_RATIO,
   MIN_SPLIT_RATIO,
+  PRIMARY_LAYOUT_TEMPLATES,
   clampRatio,
   clampRatioWithMinPixels,
   collectPaneIds,
   computePaneRects,
   createLayoutFromTemplate,
+  findFallbackFocusPaneId,
   findNeighborInDirection,
   getPaneAtIndex,
   hasPane,
+  inferTemplateFromLayout,
+  nextUniquePaneId,
+  nextUniqueSplitId,
   removePane,
   resetSplitRatio,
+  resolveToolbarTemplate,
   splitPane,
   updateSplitRatio,
+  type FocusDirection,
 } from './index';
 
 describe('domain/layout tree operations', () => {
@@ -60,39 +68,61 @@ describe('domain/layout tree operations', () => {
     expect(afterRemove).toEqual({ type: 'leaf', paneId: 'pane-2' });
   });
 
-  it('provides 1-based pre-order pane indexing for all 9 templates', () => {
-    expect(LAYOUT_TEMPLATE_IDS).toHaveLength(9);
+  it('provides 1-based pre-order pane indexing for all 22 templates', () => {
+    expect(LAYOUT_TEMPLATE_IDS).toHaveLength(22);
+    expect(LAYOUT_TEMPLATE_GROUPS.map((g) => g.templates.length)).toEqual([1, 2, 6, 13]);
 
-    const single = createLayoutFromTemplate('single');
-    expect(collectPaneIds(single)).toEqual(['pane-1']);
+    for (const group of LAYOUT_TEMPLATE_GROUPS) {
+      for (const templateId of group.templates) {
+        const tree = createLayoutFromTemplate(templateId);
+        const ids = collectPaneIds(tree);
+        expect(ids).toHaveLength(group.paneCount);
+        expect(new Set(ids).size).toBe(group.paneCount);
+        for (let i = 1; i <= group.paneCount; i += 1) {
+          expect(ids).toContain(`pane-${i}`);
+        }
+        expect(inferTemplateFromLayout(tree)).toBe(templateId);
+      }
+    }
 
     const quad = createLayoutFromTemplate('quad_2x2');
-    expect(collectPaneIds(quad)).toEqual(['pane-1', 'pane-2', 'pane-3', 'pane-4']);
     expect(getPaneAtIndex(quad, 1)).toBe('pane-1');
     expect(getPaneAtIndex(quad, 4)).toBe('pane-4');
     expect(getPaneAtIndex(quad, 5)).toBeNull();
     expect(getPaneAtIndex(quad, 0)).toBeNull();
+  });
 
-    const tripleTop = createLayoutFromTemplate('triple_top2_bottom1');
-    expect(collectPaneIds(tripleTop)).toEqual(['pane-1', 'pane-2', 'pane-3']);
+  it('tiles [0..1, 0..1] cleanly with no overlaps and full directional reachability for all 22 templates', () => {
+    const directions: FocusDirection[] = ['up', 'down', 'left', 'right'];
 
-    const tripleBottom = createLayoutFromTemplate('triple_top1_bottom2');
-    expect(collectPaneIds(tripleBottom)).toEqual(['pane-1', 'pane-2', 'pane-3']);
+    for (const templateId of LAYOUT_TEMPLATE_IDS) {
+      const tree = createLayoutFromTemplate(templateId);
+      const rects = computePaneRects(tree);
+      const entries = Object.entries(rects);
 
-    const tripleLeft = createLayoutFromTemplate('triple_left1_right2');
-    expect(collectPaneIds(tripleLeft)).toEqual(['pane-1', 'pane-2', 'pane-3']);
+      // Total area must equal 1.0 and every pane must have positive size
+      const totalArea = entries.reduce((sum, [, r]) => sum + r.width * r.height, 0);
+      expect(totalArea).toBeCloseTo(1, 5);
+      for (const [, r] of entries) {
+        expect(r.width).toBeGreaterThan(0.1);
+        expect(r.height).toBeGreaterThan(0.1);
+      }
 
-    const tripleLeft2 = createLayoutFromTemplate('triple_left2_right1');
-    expect(collectPaneIds(tripleLeft2)).toEqual(['pane-1', 'pane-3', 'pane-2']);
-
-    const tripleCols = createLayoutFromTemplate('triple_columns');
-    expect(collectPaneIds(tripleCols)).toEqual(['pane-1', 'pane-2', 'pane-3']);
-
-    const dualH = createLayoutFromTemplate('dual_horizontal');
-    expect(collectPaneIds(dualH)).toEqual(['pane-1', 'pane-2']);
-
-    const dualV = createLayoutFromTemplate('dual_vertical');
-    expect(collectPaneIds(dualV)).toEqual(['pane-1', 'pane-2']);
+      // BFS from pane-1 via Alt+Arrow directional focus must reach every pane
+      const visited = new Set<string>(['pane-1']);
+      const queue = ['pane-1'];
+      while (queue.length > 0) {
+        const current = queue.shift()!;
+        for (const dir of directions) {
+          const neighbor = findNeighborInDirection(tree, current, dir);
+          if (neighbor && !visited.has(neighbor)) {
+            visited.add(neighbor);
+            queue.push(neighbor);
+          }
+        }
+      }
+      expect(visited.size).toBe(entries.length);
+    }
   });
 });
 
@@ -149,5 +179,23 @@ describe('domain/layout geometry & directional focus', () => {
     expect(findNeighborInDirection(triple, 'pane-3', 'up')).toBe('pane-1');
     const leftFromRight = findNeighborInDirection(triple, 'pane-2', 'left');
     expect(['pane-1', 'pane-3']).toContain(leftFromRight);
+  });
+
+  it('generates unique pane/split IDs, resolves fallback focus, and classifies primary vs custom templates', () => {
+    expect(PRIMARY_LAYOUT_TEMPLATES).toEqual(['quad_2x2', 'dual_horizontal', 'triple_columns']);
+    expect(resolveToolbarTemplate(createLayoutFromTemplate('quad_2x2'))).toBe('quad_2x2');
+    expect(resolveToolbarTemplate(createLayoutFromTemplate('dual_horizontal'))).toBe('dual_horizontal');
+    expect(resolveToolbarTemplate(createLayoutFromTemplate('triple_columns'))).toBe('triple_columns');
+    expect(resolveToolbarTemplate(createLayoutFromTemplate('dual_vertical'))).toBe('custom');
+    expect(resolveToolbarTemplate(createLayoutFromTemplate('single'))).toBe('custom');
+
+    const base = createLayoutFromTemplate('dual_horizontal');
+    expect(nextUniquePaneId(collectPaneIds(base))).toBe('pane-3');
+    expect(nextUniqueSplitId(base)).toBe('split-1');
+
+    const split = splitPane(base, 'pane-2', 'pane-3', 'vertical', 'split-1');
+    expect(resolveToolbarTemplate(split)).toBe('custom');
+    expect(findFallbackFocusPaneId(split, 'pane-3')).toBe('pane-2');
+    expect(findFallbackFocusPaneId(split, 'pane-1')).toBe('pane-2');
   });
 });
