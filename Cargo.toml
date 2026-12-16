@@ -6,6 +6,7 @@ members = [
   "crates/qterminal-infra",
   "crates/qterminal-elevated-helper",
   "crates/qterminal-pty-daemon",
+  "crates/qterminal-app",
 ]
 
 [workspace.package]
@@ -16,6 +17,7 @@ license = "MIT"
 [workspace.dependencies]
 qterminal-protocol = { path = "crates/qterminal-protocol" }
 qterminal-core = { path = "crates/qterminal-core" }
+qterminal-infra = { path = "crates/qterminal-infra" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 notify = "8"

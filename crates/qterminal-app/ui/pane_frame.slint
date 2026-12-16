@@ -1,0 +1,208 @@
+import { Tokens } from "tokens.slint";
+import { PaneSlotItem } from "types.slint";
+
+export component PaneFrame inherits Rectangle {
+    in property <PaneSlotItem> slot;
+
+    callback focus-pane(string);
+    callback toggle-mode(string);
+    callback toggle-zoom(string);
+    callback split-pane(string, bool);
+    callback close-pane(string);
+
+    background: slot.is-terminal ? Tokens.bg-terminal : Tokens.bg-surface;
+    border-width: 1px;
+    border-color: slot.focused ? Tokens.border-focus : Tokens.border-subtle;
+    border-radius: Tokens.radius-sm;
+    clip: true;
+
+    TouchArea {
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down) {
+                root.focus-pane(slot.pane-id);
+            }
+        }
+    }
+
+    VerticalLayout {
+        // Pane TabBar (26px)
+        Rectangle {
+            height: Tokens.pane-tabbar-height;
+            background: Tokens.bg-app;
+
+            HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 4px;
+                spacing: 6px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+
+                    Text {
+                        text: "#" + slot.index;
+                        color: slot.focused ? Tokens.accent-primary : Tokens.text-muted;
+                        font-family: Tokens.font-mono;
+                        font-size: Tokens.font-size-xs;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        text: slot.tab-label;
+                        color: Tokens.text-primary;
+                        font-family: Tokens.font-ui;
+                        font-size: Tokens.font-size-sm;
+                        font-weight: slot.focused ? 600 : 400;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 2px;
+                    alignment: end;
+
+                    // Explorer <-> Terminal toggle (Ctrl+`)
+                    Rectangle {
+                        width: 68px;
+                        height: 20px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Tokens.radius-sm;
+                        background: mode-ta.has-hover ? Tokens.bg-hover : Tokens.bg-elevated;
+                        border-width: 1px;
+                        border-color: Tokens.border-subtle;
+
+                        Text {
+                            text: slot.is-terminal ? "Terminal" : "Explorer";
+                            color: slot.is-terminal ? Tokens.status-running : Tokens.accent-primary;
+                            font-family: Tokens.font-ui;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        mode-ta := TouchArea {
+                            clicked => {
+                                root.focus-pane(slot.pane-id);
+                                root.toggle-mode(slot.pane-id);
+                            }
+                        }
+                    }
+
+                    // Split Horizontal
+                    Rectangle {
+                        width: 22px;
+                        height: 20px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Tokens.radius-sm;
+                        background: sh-ta.has-hover ? Tokens.bg-hover : transparent;
+                        Text {
+                            text: "⬌";
+                            color: Tokens.text-secondary;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        sh-ta := TouchArea {
+                            clicked => { root.split-pane(slot.pane-id, true); }
+                        }
+                    }
+
+                    // Zoom Toggle
+                    Rectangle {
+                        width: 22px;
+                        height: 20px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Tokens.radius-sm;
+                        background: zm-ta.has-hover ? Tokens.bg-hover : (slot.zoomed ? Tokens.accent-subtle : transparent);
+                        Text {
+                            text: slot.zoomed ? "⊡" : "⊞";
+                            color: slot.zoomed ? Tokens.accent-primary : Tokens.text-secondary;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        zm-ta := TouchArea {
+                            clicked => { root.toggle-zoom(slot.pane-id); }
+                        }
+                    }
+
+                    // Close Pane
+                    Rectangle {
+                        width: 22px;
+                        height: 20px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Tokens.radius-sm;
+                        background: cl-ta.has-hover ? Tokens.status-danger : transparent;
+                        Text {
+                            text: "×";
+                            color: cl-ta.has-hover ? #ffffff : Tokens.text-secondary;
+                            font-size: Tokens.font-size-sm;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        cl-ta := TouchArea {
+                            clicked => { root.close-pane(slot.pane-id); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Pane Header / Address Bar (30px)
+        Rectangle {
+            height: Tokens.pane-header-height;
+            background: Tokens.bg-elevated;
+
+            Rectangle {
+                y: parent.height - 1px;
+                width: parent.width;
+                height: 1px;
+                background: Tokens.border-subtle;
+            }
+
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 6px;
+
+                Text {
+                    text: slot.path;
+                    color: Tokens.text-secondary;
+                    font-family: Tokens.font-mono;
+                    font-size: Tokens.font-size-sm;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+
+        // Pane Body (Phase 4 Terminal / Phase 5 Explorer mount area)
+        Rectangle {
+            vertical-stretch: 1;
+            background: slot.is-terminal ? Tokens.bg-terminal : Tokens.bg-surface;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 6px;
+
+                Text {
+                    text: slot.is-terminal
+                        ? "Native Terminal Surface (Phase 4)"
+                        : "Native File Explorer (Phase 5)";
+                    color: Tokens.text-secondary;
+                    font-family: slot.is-terminal ? Tokens.font-mono : Tokens.font-ui;
+                    font-size: Tokens.font-size-ui;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "Ctrl+` 모드 전환 · Alt+화살표 포커스 이동 · 한글 IME 안전";
+                    color: Tokens.text-muted;
+                    font-family: Tokens.font-ui;
+                    font-size: Tokens.font-size-sm;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+}

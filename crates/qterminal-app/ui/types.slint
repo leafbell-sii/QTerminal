@@ -1,0 +1,33 @@
+export struct WorkspaceTabItem {
+    id: string,
+    name: string,
+    active: bool,
+}
+
+export struct PaneSlotItem {
+    pane-id: string,
+    index: int,
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    visible: bool,
+    focused: bool,
+    zoomed: bool,
+    is-terminal: bool,
+    tab-label: string,
+    path: string,
+    sync-locked: bool,
+    elevated: bool,
+}
+
+export struct SplitterSlotItem {
+    split-id: string,
+    is-horizontal: bool,
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    container-start: length,
+    container-size: length,
+}

@@ -1,0 +1,204 @@
+import { Tokens } from "tokens.slint";
+import { WorkspaceTabItem } from "types.slint";
+
+component TitlebarButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    in property <length> min-w: 28px;
+    callback clicked();
+
+    min-width: min-w;
+    height: 24px;
+    border-radius: Tokens.radius-sm;
+    background: ta.has-hover
+        ? (danger ? Tokens.status-danger : Tokens.bg-hover)
+        : (active ? Tokens.accent-subtle : transparent);
+
+    Text {
+        text: label;
+        color: (ta.has-hover && danger) ? #ffffff : (active ? Tokens.accent-primary : Tokens.text-secondary);
+        font-family: Tokens.font-ui;
+        font-size: Tokens.font-size-sm;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Titlebar inherits Rectangle {
+    in property <[WorkspaceTabItem]> workspaces;
+    in property <string> active-template: "quad_2x2";
+    in property <bool> is-maximized: false;
+    in property <string> renderer-label: "";
+
+    callback drag-window();
+    callback toggle-maximize();
+    callback minimize-window();
+    callback close-window();
+    callback select-workspace(string);
+    callback new-workspace();
+    callback apply-template(string);
+    callback toggle-theme();
+
+    height: Tokens.titlebar-height;
+    background: Tokens.bg-app;
+
+    // Bottom 1px divider
+    Rectangle {
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: Tokens.border-subtle;
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 4px;
+        spacing: 6px;
+        alignment: space-between;
+
+        // Left: Brand + Workspace Tabs
+        HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+
+            Rectangle {
+                width: 88px;
+                height: parent.height;
+
+                Text {
+                    text: "QTerminal";
+                    color: Tokens.accent-primary;
+                    font-family: Tokens.font-ui;
+                    font-size: Tokens.font-size-ui;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+
+                TouchArea {
+                    pointer-event(ev) => {
+                        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                            root.drag-window();
+                        }
+                    }
+                    double-clicked => { root.toggle-maximize(); }
+                }
+            }
+
+            for ws in root.workspaces : Rectangle {
+                height: 24px;
+                y: (parent.height - self.height) / 2;
+                min-width: 68px;
+                border-radius: Tokens.radius-sm;
+                background: ws.active ? Tokens.bg-surface : (ws-ta.has-hover ? Tokens.bg-hover : transparent);
+                border-width: ws.active ? 1px : 0px;
+                border-color: Tokens.border-subtle;
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    Text {
+                        text: ws.name;
+                        color: ws.active ? Tokens.text-primary : Tokens.text-secondary;
+                        font-family: Tokens.font-ui;
+                        font-size: Tokens.font-size-sm;
+                        vertical-alignment: center;
+                    }
+                }
+
+                ws-ta := TouchArea {
+                    clicked => { root.select-workspace(ws.id); }
+                }
+            }
+
+            TitlebarButton {
+                y: (parent.height - self.height) / 2;
+                label: "+";
+                min-w: 24px;
+                clicked => { root.new-workspace(); }
+            }
+        }
+
+        // Center: Draggable Spacer
+        Rectangle {
+            horizontal-stretch: 1;
+            height: parent.height;
+            TouchArea {
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                        root.drag-window();
+                    }
+                }
+                double-clicked => { root.toggle-maximize(); }
+            }
+        }
+
+        // Right: Layout Quick-Switch + Theme + Window Controls
+        HorizontalLayout {
+            spacing: 4px;
+            alignment: end;
+
+            if root.renderer-label != "" : Text {
+                text: root.renderer-label;
+                color: Tokens.text-muted;
+                font-family: Tokens.font-mono;
+                font-size: Tokens.font-size-xs;
+                vertical-alignment: center;
+            }
+
+            TitlebarButton {
+                y: (parent.height - self.height) / 2;
+                label: "2x2";
+                min-w: 32px;
+                active: root.active-template == "quad_2x2";
+                clicked => { root.apply-template("quad_2x2"); }
+            }
+            TitlebarButton {
+                y: (parent.height - self.height) / 2;
+                label: "2C";
+                min-w: 28px;
+                active: root.active-template == "dual_horizontal";
+                clicked => { root.apply-template("dual_horizontal"); }
+            }
+            TitlebarButton {
+                y: (parent.height - self.height) / 2;
+                label: "3C";
+                min-w: 28px;
+                active: root.active-template == "triple_columns";
+                clicked => { root.apply-template("triple_columns"); }
+            }
+            TitlebarButton {
+                y: (parent.height - self.height) / 2;
+                label: Tokens.dark-mode ? "☀" : "☾";
+                min-w: 28px;
+                clicked => { root.toggle-theme(); }
+            }
+
+            Rectangle { width: 6px; }
+
+            TitlebarButton {
+                y: (parent.height - self.height) / 2;
+                label: "—";
+                min-w: 32px;
+                clicked => { root.minimize-window(); }
+            }
+            TitlebarButton {
+                y: (parent.height - self.height) / 2;
+                label: root.is-maximized ? "❐" : "□";
+                min-w: 32px;
+                clicked => { root.toggle-maximize(); }
+            }
+            TitlebarButton {
+                y: (parent.height - self.height) / 2;
+                label: "✕";
+                min-w: 32px;
+                danger: true;
+                clicked => { root.close-window(); }
+            }
+        }
+    }
+}

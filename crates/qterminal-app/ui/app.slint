@@ -1,0 +1,109 @@
+import { Tokens } from "tokens.slint";
+import { PaneSlotItem, SplitterSlotItem, WorkspaceTabItem } from "types.slint";
+import { Titlebar } from "titlebar.slint";
+import { SplitWorkspace } from "split_workspace.slint";
+
+export { Tokens, PaneSlotItem, SplitterSlotItem, WorkspaceTabItem }
+
+export component AppWindow inherits Window {
+    title: "QTerminal";
+    no-frame: true;
+    preferred-width: 1440px;
+    preferred-height: 900px;
+    min-width: 640px;
+    min-height: 420px;
+    background: Tokens.bg-app;
+
+    in-out property <[WorkspaceTabItem]> workspaces;
+    in-out property <[PaneSlotItem]> panes;
+    in-out property <[SplitterSlotItem]> splitters;
+    in-out property <string> active-template: "quad_2x2";
+    in-out property <bool> is-maximized: false;
+    in-out property <string> status-text: "Ready";
+    in-out property <string> renderer-label: "";
+
+    callback drag-window();
+    callback toggle-maximize();
+    callback minimize-window();
+    callback close-window();
+    callback select-workspace(string);
+    callback new-workspace();
+    callback apply-template(string);
+    callback toggle-theme();
+    callback viewport-resized(length, length);
+    callback focus-pane(string);
+    callback toggle-mode(string);
+    callback toggle-zoom(string);
+    callback split-pane(string, bool);
+    callback close-pane(string);
+    callback update-split-ratio(string, float);
+    callback reset-split-ratio(string);
+
+    VerticalLayout {
+        Titlebar {
+            workspaces: root.workspaces;
+            active-template: root.active-template;
+            is-maximized: root.is-maximized;
+            renderer-label: root.renderer-label;
+
+            drag-window => { root.drag-window(); }
+            toggle-maximize => { root.toggle-maximize(); }
+            minimize-window => { root.minimize-window(); }
+            close-window => { root.close-window(); }
+            select-workspace(id) => { root.select-workspace(id); }
+            new-workspace => { root.new-workspace(); }
+            apply-template(t) => { root.apply-template(t); }
+            toggle-theme => { root.toggle-theme(); }
+        }
+
+        workspace := SplitWorkspace {
+            vertical-stretch: 1;
+            panes: root.panes;
+            splitters: root.splitters;
+
+            viewport-resized(w, h) => { root.viewport-resized(w, h); }
+            focus-pane(id) => { root.focus-pane(id); }
+            toggle-mode(id) => { root.toggle-mode(id); }
+            toggle-zoom(id) => { root.toggle-zoom(id); }
+            split-pane(id, horiz) => { root.split-pane(id, horiz); }
+            close-pane(id) => { root.close-pane(id); }
+            update-split-ratio(id, r) => { root.update-split-ratio(id, r); }
+            reset-split-ratio(id) => { root.reset-split-ratio(id); }
+        }
+
+        // StatusBar (22px)
+        Rectangle {
+            height: Tokens.statusbar-height;
+            background: Tokens.bg-app;
+
+            Rectangle {
+                y: 0px;
+                width: parent.width;
+                height: 1px;
+                background: Tokens.border-subtle;
+            }
+
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                alignment: space-between;
+
+                Text {
+                    text: root.status-text;
+                    color: Tokens.text-secondary;
+                    font-family: Tokens.font-ui;
+                    font-size: Tokens.font-size-xs;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    text: "QTerminal v0.3.0-dev · Pure Rust + Slint";
+                    color: Tokens.text-muted;
+                    font-family: Tokens.font-mono;
+                    font-size: Tokens.font-size-xs;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

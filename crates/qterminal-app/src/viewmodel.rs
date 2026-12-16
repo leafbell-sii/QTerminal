@@ -1,0 +1,119 @@
+use qterminal_core::layout::LayoutTemplateId;
+use qterminal_protocol::{PaneViewModeDto, SplitDirectionDto};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+
+use crate::generated::{AppWindow, PaneSlotItem, SplitterSlotItem, Tokens, WorkspaceTabItem};
+use crate::state::AppController;
+
+pub fn active_renderer_label() -> &'static str {
+    #[cfg(feature = "renderer-skia")]
+    {
+        "skia"
+    }
+    #[cfg(all(not(feature = "renderer-skia"), feature = "renderer-femtovg-wgpu"))]
+    {
+        "femtovg-wgpu"
+    }
+    #[cfg(all(not(feature = "renderer-skia"), not(feature = "renderer-femtovg-wgpu")))]
+    {
+        "software"
+    }
+}
+
+pub fn template_to_str(template: LayoutTemplateId) -> &'static str {
+    match template {
+        LayoutTemplateId::Quad2x2 => "quad_2x2",
+        LayoutTemplateId::DualHorizontal => "dual_horizontal",
+        LayoutTemplateId::TripleColumns => "triple_columns",
+        _ => "custom",
+    }
+}
+
+pub fn parse_template(raw: &str) -> LayoutTemplateId {
+    match raw {
+        "dual_horizontal" => LayoutTemplateId::DualHorizontal,
+        "triple_columns" => LayoutTemplateId::TripleColumns,
+        "single" => LayoutTemplateId::Single,
+        _ => LayoutTemplateId::Quad2x2,
+    }
+}
+
+pub fn sync_ui(app: &AppWindow, ctrl: &AppController) {
+    let tokens = app.global::<Tokens>();
+    tokens.set_dark_mode(ctrl.dark_mode);
+    tokens.set_comfortable(ctrl.comfortable);
+    app.set_status_text(SharedString::from(ctrl.status_text.as_str()));
+    app.set_renderer_label(SharedString::from(active_renderer_label()));
+
+    let ws_items: Vec<WorkspaceTabItem> = ctrl
+        .workspaces
+        .iter()
+        .map(|ws| WorkspaceTabItem {
+            id: SharedString::from(ws.id.as_str()),
+            name: SharedString::from(ws.name.as_str()),
+            active: ws.id == ctrl.active_workspace_id,
+        })
+        .collect();
+    app.set_workspaces(ModelRc::new(VecModel::from(ws_items)));
+
+    let Some(ws) = ctrl.active_workspace() else {
+        return;
+    };
+    app.set_active_template(SharedString::from(template_to_str(ws.active_template)));
+
+    let computed = ctrl.compute_slots();
+    let pane_items: Vec<PaneSlotItem> = computed
+        .panes
+        .iter()
+        .enumerate()
+        .map(|(idx, slot)| {
+            let pane = ws.panes.get(&slot.pane_id);
+            let active_tab = pane.and_then(|p| {
+                p.tabs
+                    .iter()
+                    .find(|t| t.id == p.active_tab_id)
+                    .or_else(|| p.tabs.first())
+            });
+            let is_terminal =
+                active_tab.is_some_and(|t| t.active_view == PaneViewModeDto::Terminal);
+            let path = active_tab.map(|t| t.path.as_str()).unwrap_or(r"C:\");
+            let label = pane
+                .map(|p| ctrl.pane_tab_label(p))
+                .unwrap_or_else(|| slot.pane_id.clone());
+
+            PaneSlotItem {
+                pane_id: SharedString::from(slot.pane_id.as_str()),
+                index: (idx + 1) as i32,
+                x: slot.x,
+                y: slot.y,
+                width: slot.width,
+                height: slot.height,
+                visible: slot.visible,
+                focused: ws.focused_pane_id == slot.pane_id,
+                zoomed: ws.zoomed_pane_id.as_deref() == Some(slot.pane_id.as_str()),
+                is_terminal,
+                tab_label: SharedString::from(label),
+                path: SharedString::from(path),
+                sync_locked: active_tab.is_some_and(|t| t.sync_locked),
+                elevated: active_tab.is_some_and(|t| t.elevated),
+            }
+        })
+        .collect();
+    app.set_panes(ModelRc::new(VecModel::from(pane_items)));
+
+    let splitter_items: Vec<SplitterSlotItem> = computed
+        .splitters
+        .iter()
+        .map(|sp| SplitterSlotItem {
+            split_id: SharedString::from(sp.split_id.as_str()),
+            is_horizontal: sp.direction == SplitDirectionDto::Horizontal,
+            x: sp.x,
+            y: sp.y,
+            width: sp.width,
+            height: sp.height,
+            container_start: sp.container_start,
+            container_size: sp.container_size,
+        })
+        .collect();
+    app.set_splitters(ModelRc::new(VecModel::from(splitter_items)));
+}
