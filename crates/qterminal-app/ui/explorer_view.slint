@@ -1,0 +1,221 @@
+import { ListView, ScrollView } from "std-widgets.slint";
+import { Tokens } from "tokens.slint";
+import { FileEntryItem } from "types.slint";
+
+component ToolIconButton inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+
+    width: 24px;
+    height: 20px;
+    border-radius: Tokens.radius-sm;
+    background: ta.has-hover ? Tokens.bg-hover : transparent;
+
+    Text {
+        text: label;
+        color: Tokens.text-secondary;
+        font-family: Tokens.font-ui;
+        font-size: Tokens.font-size-xs;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ExplorerView inherits Rectangle {
+    in property <string> pane-id;
+    in property <[FileEntryItem]> entries;
+    in property <string> git-branch: "";
+    in property <string> preview-title: "";
+    in property <string> preview-body: "";
+
+    callback navigate-up(string);
+    callback refresh-dir(string);
+    callback new-folder(string);
+    callback copy-selected(string);
+    callback paste-into(string);
+    callback delete-selected(string);
+    callback select-entry(string, string);
+    callback open-entry(string, string);
+    callback close-preview(string);
+
+    background: Tokens.bg-surface;
+    clip: true;
+
+    VerticalLayout {
+        // Compact Explorer Action Bar (24px)
+        Rectangle {
+            height: 24px;
+            background: Tokens.bg-elevated;
+
+            Rectangle {
+                y: parent.height - 1px;
+                width: parent.width;
+                height: 1px;
+                background: Tokens.border-subtle;
+            }
+
+            HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 6px;
+                spacing: 4px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 2px;
+                    alignment: start;
+
+                    ToolIconButton {
+                        y: (parent.height - self.height) / 2;
+                        label: "↑";
+                        clicked => { root.navigate-up(root.pane-id); }
+                    }
+                    ToolIconButton {
+                        y: (parent.height - self.height) / 2;
+                        label: "↻";
+                        clicked => { root.refresh-dir(root.pane-id); }
+                    }
+                    ToolIconButton {
+                        y: (parent.height - self.height) / 2;
+                        label: "+";
+                        clicked => { root.new-folder(root.pane-id); }
+                    }
+                    ToolIconButton {
+                        y: (parent.height - self.height) / 2;
+                        label: "C";
+                        clicked => { root.copy-selected(root.pane-id); }
+                    }
+                    ToolIconButton {
+                        y: (parent.height - self.height) / 2;
+                        label: "V";
+                        clicked => { root.paste-into(root.pane-id); }
+                    }
+                    ToolIconButton {
+                        y: (parent.height - self.height) / 2;
+                        label: "⌫";
+                        clicked => { root.delete-selected(root.pane-id); }
+                    }
+                }
+
+                if root.git-branch != "" : Text {
+                    text: "⎇ " + root.git-branch;
+                    color: Tokens.git-renamed;
+                    font-family: Tokens.font-mono;
+                    font-size: Tokens.font-size-xs;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // Virtualized FileTable (ListView)
+        if root.preview-title == "" : ListView {
+            vertical-stretch: 1;
+
+            for item in root.entries : Rectangle {
+                height: Tokens.file-row-height;
+                background: item.selected
+                    ? Tokens.bg-selection
+                    : (row-ta.has-hover ? Tokens.bg-hover : transparent);
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 6px;
+
+                    Text {
+                        width: 16px;
+                        text: item.is-dir ? "▸" : "·";
+                        color: item.is-dir ? Tokens.accent-primary : Tokens.text-muted;
+                        font-size: Tokens.font-size-sm;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: item.name;
+                        color: item.name-color;
+                        font-family: Tokens.font-ui;
+                        font-size: Tokens.font-size-ui;
+                        font-weight: item.is-dir ? 600 : 400;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    if item.git-badge != "" : Text {
+                        width: 16px;
+                        text: item.git-badge;
+                        color: item.git-badge == "M" ? Tokens.git-modified
+                            : item.git-badge == "A" ? Tokens.git-added
+                            : item.git-badge == "?" ? Tokens.git-untracked
+                            : item.git-badge == "D" ? Tokens.git-deleted
+                            : Tokens.git-renamed;
+                        font-family: Tokens.font-mono;
+                        font-size: Tokens.font-size-xs;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        width: 56px;
+                        text: item.size-text;
+                        color: Tokens.text-muted;
+                        font-family: Tokens.font-mono;
+                        font-size: Tokens.font-size-xs;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                }
+
+                row-ta := TouchArea {
+                    clicked => { root.select-entry(root.pane-id, item.path); }
+                    double-clicked => { root.open-entry(root.pane-id, item.path); }
+                }
+            }
+        }
+
+        // Inline Text / Markdown File Preview Drawer
+        if root.preview-title != "" : VerticalLayout {
+            vertical-stretch: 1;
+
+            Rectangle {
+                height: 24px;
+                background: Tokens.bg-app;
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 6px;
+                    alignment: space-between;
+
+                    Text {
+                        text: root.preview-title;
+                        color: Tokens.accent-primary;
+                        font-family: Tokens.font-mono;
+                        font-size: Tokens.font-size-sm;
+                        vertical-alignment: center;
+                    }
+
+                    ToolIconButton {
+                        y: (parent.height - self.height) / 2;
+                        label: "✕";
+                        clicked => { root.close-preview(root.pane-id); }
+                    }
+                }
+            }
+
+            ScrollView {
+                vertical-stretch: 1;
+                Text {
+                    text: root.preview-body;
+                    color: Tokens.text-primary;
+                    font-family: Tokens.font-mono;
+                    font-size: Tokens.font-size-sm;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}

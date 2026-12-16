@@ -1,0 +1,12 @@
+[package]
+name = "qterminal-term-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+alacritty_terminal = "0.25"
+cosmic-text = "0.14"
+
+[lints]
+workspace = true

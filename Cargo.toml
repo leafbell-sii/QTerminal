@@ -4,13 +4,14 @@ members = [
   "crates/qterminal-protocol",
   "crates/qterminal-core",
   "crates/qterminal-infra",
+  "crates/qterminal-term-ui",
   "crates/qterminal-elevated-helper",
   "crates/qterminal-pty-daemon",
-  "src-tauri",
+  "crates/qterminal-app",
 ]
 
 [workspace.package]
-version = "0.2.1"
+version = "0.3.0-dev"
 edition = "2021"
 license = "MIT"
 
@@ -18,11 +19,9 @@ license = "MIT"
 qterminal-protocol = { path = "crates/qterminal-protocol" }
 qterminal-core = { path = "crates/qterminal-core" }
 qterminal-infra = { path = "crates/qterminal-infra" }
+qterminal-term-ui = { path = "crates/qterminal-term-ui" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-ts-rs = "11"
-tauri = { version = "2", features = [] }
-tauri-build = { version = "2", features = [] }
 notify = "8"
 trash = "5"
 png = "0.18"

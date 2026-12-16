@@ -1,0 +1,239 @@
+import { AboutSlint, ListView } from "std-widgets.slint";
+import { Tokens } from "tokens.slint";
+
+export struct ShortcutRowItem {
+    id: string,
+    shortcut: string,
+    context: string,
+}
+
+component TabPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    callback clicked();
+
+    height: 28px;
+    min-width: 84px;
+    border-radius: Tokens.radius-sm;
+    background: active ? Tokens.accent-subtle : (ta.has-hover ? Tokens.bg-hover : transparent);
+
+    Text {
+        text: label;
+        color: active ? Tokens.accent-primary : Tokens.text-secondary;
+        font-family: Tokens.font-ui;
+        font-size: Tokens.font-size-sm;
+        font-weight: active ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component SettingToggleButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    callback clicked();
+
+    height: 26px;
+    min-width: 96px;
+    border-radius: Tokens.radius-sm;
+    border-width: 1px;
+    border-color: active ? Tokens.accent-primary : Tokens.border-subtle;
+    background: active ? Tokens.accent-subtle : (ta.has-hover ? Tokens.bg-hover : Tokens.bg-surface);
+
+    Text {
+        text: label;
+        color: active ? Tokens.accent-primary : Tokens.text-primary;
+        font-family: Tokens.font-ui;
+        font-size: Tokens.font-size-sm;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component SettingsModal inherits Rectangle {
+    in property <bool> open: false;
+    in property <bool> dark-mode: true;
+    in property <bool> comfortable: false;
+    in property <bool> is-korean: true;
+    in property <bool> show-hidden: false;
+    in property <[ShortcutRowItem]> shortcuts;
+    in-out property <int> active-tab: 0; // 0: General, 1: Shortcuts, 2: About
+
+    callback set-dark-mode(bool);
+    callback set-comfortable(bool);
+    callback set-korean(bool);
+    callback set-show-hidden(bool);
+    callback close();
+
+    visible: open;
+    background: #00000088;
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    Rectangle {
+        width: 620px;
+        height: 440px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Tokens.bg-elevated;
+        border-width: 1px;
+        border-color: Tokens.border-default;
+        border-radius: Tokens.radius-md;
+        clip: true;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 12px;
+
+            // Header
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: "설정 (Settings)";
+                    color: Tokens.text-primary;
+                    font-family: Tokens.font-ui;
+                    font-size: 15px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 26px;
+                    height: 26px;
+                    border-radius: Tokens.radius-sm;
+                    background: close-ta.has-hover ? Tokens.status-danger : transparent;
+                    Text {
+                        text: "✕";
+                        color: close-ta.has-hover ? #ffffff : Tokens.text-secondary;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    close-ta := TouchArea {
+                        clicked => { root.close(); }
+                    }
+                }
+            }
+
+            // Tabs
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                TabPill { label: "일반"; active: root.active-tab == 0; clicked => { root.active-tab = 0; } }
+                TabPill { label: "단축키"; active: root.active-tab == 1; clicked => { root.active-tab = 1; } }
+                TabPill { label: "정보 (About)"; active: root.active-tab == 2; clicked => { root.active-tab = 2; } }
+            }
+
+            Rectangle { height: 1px; background: Tokens.border-subtle; }
+
+            // Tab 0: General
+            if root.active-tab == 0 : VerticalLayout {
+                vertical-stretch: 1;
+                spacing: 14px;
+                alignment: start;
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { width: 120px; text: "테마"; color: Tokens.text-secondary; vertical-alignment: center; }
+                    SettingToggleButton { label: "Dark"; active: root.dark-mode; clicked => { root.set-dark-mode(true); } }
+                    SettingToggleButton { label: "Light"; active: !root.dark-mode; clicked => { root.set-dark-mode(false); } }
+                }
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { width: 120px; text: "UI 밀도"; color: Tokens.text-secondary; vertical-alignment: center; }
+                    SettingToggleButton { label: "Compact"; active: !root.comfortable; clicked => { root.set-comfortable(false); } }
+                    SettingToggleButton { label: "Comfortable"; active: root.comfortable; clicked => { root.set-comfortable(true); } }
+                }
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { width: 120px; text: "언어"; color: Tokens.text-secondary; vertical-alignment: center; }
+                    SettingToggleButton { label: "한국어"; active: root.is-korean; clicked => { root.set-korean(true); } }
+                    SettingToggleButton { label: "English"; active: !root.is-korean; clicked => { root.set-korean(false); } }
+                }
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { width: 120px; text: "숨김 파일"; color: Tokens.text-secondary; vertical-alignment: center; }
+                    SettingToggleButton {
+                        label: root.show-hidden ? "표시 (On)" : "숨김 (Off)";
+                        active: root.show-hidden;
+                        clicked => { root.set-show-hidden(!root.show-hidden); }
+                    }
+                }
+            }
+
+            // Tab 1: Shortcuts
+            if root.active-tab == 1 : ListView {
+                vertical-stretch: 1;
+                for row in root.shortcuts : Rectangle {
+                    height: 26px;
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        alignment: space-between;
+                        Text {
+                            text: row.id;
+                            color: Tokens.text-primary;
+                            font-family: Tokens.font-mono;
+                            font-size: Tokens.font-size-sm;
+                            vertical-alignment: center;
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text {
+                                text: row.context;
+                                color: Tokens.text-muted;
+                                font-size: Tokens.font-size-xs;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: row.shortcut;
+                                color: Tokens.accent-primary;
+                                font-family: Tokens.font-mono;
+                                font-size: Tokens.font-size-sm;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Tab 2: About (Slint Royalty-Free License Compliance — AboutSlint MUST remain here)
+            if root.active-tab == 2 : VerticalLayout {
+                vertical-stretch: 1;
+                spacing: 10px;
+                alignment: center;
+
+                Text {
+                    text: "QTerminal v0.3.0-dev";
+                    color: Tokens.text-primary;
+                    font-size: 16px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "Windows 10/11 Native 4-Pane File Explorer + Inline Terminal (MIT)";
+                    color: Tokens.text-secondary;
+                    font-size: Tokens.font-size-sm;
+                    horizontal-alignment: center;
+                }
+
+                AboutSlint {
+                    preferred-height: 160px;
+                }
+            }
+        }
+    }
+}

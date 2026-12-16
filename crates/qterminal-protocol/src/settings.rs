@@ -1,7 +1,6 @@
-use std::collections::BTreeMap;
+﻿use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use ts_rs::TS;
 
 use crate::{FileColorConfig, KnownFoldersDto, LayoutNodeDto, PresetPaneDto, ShellProfile};
 
@@ -11,36 +10,32 @@ pub const FILE_COLORS_SCHEMA_VERSION: u32 = 2;
 pub const SESSION_SCHEMA_VERSION: u32 = 2;
 pub const WINDOW_STATE_SCHEMA_VERSION: u32 = 1;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub enum LocaleCode {
     #[default]
     Ko,
     En,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub enum ThemeMode {
     #[default]
     Dark,
     Light,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub enum UiDensity {
     #[default]
     Compact,
     Comfortable,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub enum SortField {
     Name,
     Size,
@@ -48,17 +43,15 @@ pub enum SortField {
     Modified,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub enum SortOrder {
     Asc,
     Desc,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub enum ExplorerViewMode {
     #[default]
     Details,
@@ -66,37 +59,31 @@ pub enum ExplorerViewMode {
     LargeIcons,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct DirSortPreference {
     pub field: SortField,
     pub order: SortOrder,
-    #[ts(type = "number")]
     pub updated_at_ms: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct DirViewModePreference {
     pub mode: ExplorerViewMode,
-    #[ts(type = "number")]
     pub updated_at_ms: u64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub enum CursorStyle {
     Block,
     Bar,
     Underline,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct FontSettings {
     pub ui_family: String,
     pub ui_size_px: u32,
@@ -117,13 +104,12 @@ impl Default for FontSettings {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "type",
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
-#[ts(export)]
 pub enum FavoriteNode {
     Folder {
         id: String,
@@ -150,9 +136,8 @@ fn default_notify_min_duration_secs() -> u32 {
     5
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct ExplorerSettings {
     pub show_hidden_files: bool,
     pub default_sort_field: SortField,
@@ -164,7 +149,6 @@ pub struct ExplorerSettings {
     #[serde(default = "default_true")]
     pub prioritize_pinned_items: bool,
     #[serde(default)]
-    #[ts(type = "Record<string, string[]>")]
     pub pinned_items_by_dir: BTreeMap<String, Vec<String>>,
     #[serde(default)]
     pub sort_by_dir: BTreeMap<String, DirSortPreference>,
@@ -203,9 +187,8 @@ impl Default for ExplorerSettings {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct TerminalSettings {
     pub default_shell_profile_id: String,
     pub keep_alive_on_switch_default: bool,
@@ -242,9 +225,8 @@ impl Default for TerminalSettings {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct StartupSettings {
     pub restore_last_session: bool,
     #[serde(default)]
@@ -260,9 +242,8 @@ impl Default for StartupSettings {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct AppSettings {
     pub schema_version: u32,
     #[serde(default)]
@@ -299,13 +280,11 @@ impl Default for AppSettings {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct KeybindingOverridesFile {
     pub schema_version: u32,
     #[serde(default)]
-    #[ts(type = "Record<string, string>")]
     pub overrides: BTreeMap<String, String>,
 }
 
@@ -318,9 +297,8 @@ impl Default for KeybindingOverridesFile {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct WindowStateFile {
     pub schema_version: u32,
     pub x: i32,
@@ -346,9 +324,8 @@ impl Default for WindowStateFile {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct WindowBounds {
     pub width: u32,
     pub height: u32,
@@ -369,9 +346,8 @@ impl Default for WindowBounds {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct WorkspaceSessionDto {
     pub id: String,
     pub name: String,
@@ -384,9 +360,8 @@ pub struct WorkspaceSessionDto {
     pub panes: BTreeMap<String, PresetPaneDto>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct SessionState {
     pub schema_version: u32,
     pub active_workspace_id: String,
@@ -396,9 +371,8 @@ pub struct SessionState {
     pub window: WindowBounds,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct AllConfigBundle {
     pub settings: AppSettings,
     pub keybindings: KeybindingOverridesFile,

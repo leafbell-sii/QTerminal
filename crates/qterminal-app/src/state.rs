@@ -1,0 +1,346 @@
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+
+use qterminal_core::layout::{
+    collect_pane_ids, compute_layout_slots, create_layout_from_template, reset_split_ratio,
+    resolve_pane_tab_label, update_split_ratio, ComputedLayoutSlots, LayoutTemplateId, PaneState,
+    PaneTab, DEFAULT_SPLITTER_THICKNESS_PX,
+};
+use qterminal_core::shortcuts::{
+    apply_keybinding_overrides, default_keybindings, resolve_keybinding, KeyEventLike,
+    KeybindingEntry, ShortcutContext, ShortcutMatchResult,
+};
+use qterminal_core::workspace::WorkspaceSession;
+use qterminal_protocol::{
+    AllConfigBundle, PaneKindDto, PaneViewModeDto, SplitDirectionDto, ThemeMode, UiDensity,
+};
+
+use crate::i18n::I18nCatalog;
+
+pub struct AppController {
+    pub workspaces: Vec<WorkspaceSession>,
+    pub active_workspace_id: String,
+    pub keybindings: Vec<KeybindingEntry>,
+    pub i18n: I18nCatalog,
+    pub viewport_width: f64,
+    pub viewport_height: f64,
+    pub dark_mode: bool,
+    pub comfortable: bool,
+    pub show_hidden: bool,
+    pub palette_open: bool,
+    pub palette_query: String,
+    pub settings_open: bool,
+    pub settings: qterminal_protocol::AppSettings,
+    pub status_text: String,
+    next_ws_seq: usize,
+    next_tab_seq: usize,
+}
+
+impl AppController {
+    pub fn from_bundle(bundle: Option<&AllConfigBundle>, default_dir: String) -> Self {
+        let (settings, keybindings) = match bundle {
+            Some(b) => (
+                b.settings.clone(),
+                apply_keybinding_overrides(&default_keybindings(), &b.keybindings.overrides),
+            ),
+            None => (qterminal_protocol::AppSettings::default(), default_keybindings()),
+        };
+        let dark_mode = settings.theme == ThemeMode::Dark;
+        let comfortable = settings.ui_density == UiDensity::Comfortable;
+        let show_hidden = settings.explorer.show_hidden_files;
+        let i18n = I18nCatalog::new(settings.locale);
+        let ready_text = i18n.t("app.title").to_string();
+        let mut ctrl = Self {
+            workspaces: Vec::new(),
+            active_workspace_id: String::new(),
+            keybindings,
+            i18n,
+            viewport_width: 1440.0,
+            viewport_height: 844.0,
+            dark_mode,
+            comfortable,
+            show_hidden,
+            palette_open: false,
+            palette_query: String::new(),
+            settings_open: false,
+            settings,
+            status_text: ready_text,
+            next_ws_seq: 1,
+            next_tab_seq: 1,
+        };
+        let ws = ctrl.build_workspace(
+            "세션 1".to_string(),
+            LayoutTemplateId::Quad2x2,
+            &default_dir,
+        );
+        ctrl.active_workspace_id = ws.id.clone();
+        ctrl.workspaces.push(ws);
+        ctrl
+    }
+
+    pub(crate) fn make_pane(&mut self, pane_id: String, path: &str) -> PaneState {
+        let tab_id = format!("tab-{}", self.next_tab_seq);
+        self.next_tab_seq += 1;
+        PaneState {
+            id: pane_id,
+            kind: PaneKindDto::Normal,
+            active_tab_id: tab_id.clone(),
+            tabs: vec![PaneTab {
+                id: tab_id,
+                active_view: PaneViewModeDto::Explorer,
+                path: path.to_string(),
+                history: vec![path.to_string()],
+                history_index: 0,
+                terminal_session_id: None,
+                shell_profile_id: "auto:pwsh".to_string(),
+                elevated: false,
+                sync_locked: false,
+                keep_alive_on_switch: true,
+                pending_sync_path: None,
+                startup_command: None,
+                startup_command_wait_for_prompt: true,
+                custom_title: None,
+            }],
+        }
+    }
+
+    pub(crate) fn build_workspace(
+        &mut self,
+        name: String,
+        template: LayoutTemplateId,
+        default_dir: &str,
+    ) -> WorkspaceSession {
+        let ws_id = format!("ws-{}", self.next_ws_seq);
+        self.next_ws_seq += 1;
+        let root = create_layout_from_template(template);
+        let pane_ids = collect_pane_ids(&root);
+        let mut panes = BTreeMap::new();
+        for pane_id in &pane_ids {
+            panes.insert(pane_id.clone(), self.make_pane(pane_id.clone(), default_dir));
+        }
+        let focused_pane_id = pane_ids
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "pane-1".to_string());
+        WorkspaceSession {
+            id: ws_id,
+            name,
+            root,
+            active_template: template,
+            panes,
+            focused_pane_id,
+            zoomed_pane_id: None,
+            broadcast_enabled: false,
+            broadcast_excluded_pane_ids: BTreeSet::new(),
+            active_preset_id: None,
+        }
+    }
+
+    pub fn active_workspace(&self) -> Option<&WorkspaceSession> {
+        self.workspaces
+            .iter()
+            .find(|w| w.id == self.active_workspace_id)
+            .or_else(|| self.workspaces.first())
+    }
+
+    pub fn active_workspace_mut(&mut self) -> Option<&mut WorkspaceSession> {
+        let target = self.active_workspace_id.clone();
+        self.workspaces.iter_mut().find(|w| w.id == target)
+    }
+
+    pub fn compute_slots(&self) -> ComputedLayoutSlots {
+        let Some(ws) = self.active_workspace() else {
+            return ComputedLayoutSlots::default();
+        };
+        compute_layout_slots(
+            &ws.root,
+            ws.zoomed_pane_id.as_deref(),
+            self.viewport_width,
+            self.viewport_height,
+            DEFAULT_SPLITTER_THICKNESS_PX,
+        )
+    }
+
+    pub fn active_contexts(&self) -> HashSet<ShortcutContext> {
+        let mut ctx = HashSet::from([ShortcutContext::Global]);
+        if self.palette_open || self.settings_open {
+            ctx.insert(ShortcutContext::Modal);
+            return ctx;
+        }
+        if let Some(ws) = self.active_workspace() {
+            if let Some(pane) = ws.panes.get(&ws.focused_pane_id) {
+                if let Some(tab) = pane
+                    .tabs
+                    .iter()
+                    .find(|t| t.id == pane.active_tab_id)
+                    .or_else(|| pane.tabs.first())
+                {
+                    match tab.active_view {
+                        PaneViewModeDto::Explorer => {
+                            ctx.insert(ShortcutContext::Explorer);
+                        }
+                        PaneViewModeDto::Terminal => {
+                            ctx.insert(ShortcutContext::Terminal);
+                        }
+                    }
+                }
+            }
+        }
+        ctx
+    }
+
+    pub fn handle_key_event(&mut self, event: KeyEventLike) -> bool {
+        let contexts = self.active_contexts();
+        match resolve_keybinding(&event, &contexts, &self.keybindings) {
+            ShortcutMatchResult::Matched { binding, .. } => {
+                self.dispatch(binding.invocation);
+                true
+            }
+            ShortcutMatchResult::NotMatched { .. } => false,
+        }
+    }
+
+    pub fn update_ratio(&mut self, split_id: &str, ratio: f64) {
+        if let Some(ws) = self.active_workspace_mut() {
+            ws.root = update_split_ratio(&ws.root, split_id, ratio);
+        }
+    }
+
+    pub fn reset_ratio(&mut self, split_id: &str) {
+        if let Some(ws) = self.active_workspace_mut() {
+            ws.root = reset_split_ratio(&ws.root, split_id);
+        }
+    }
+
+    pub fn pane_tab_label_with_title(
+        &self,
+        pane: &PaneState,
+        session_title: Option<&str>,
+    ) -> String {
+        let Some(tab) = pane
+            .tabs
+            .iter()
+            .find(|t| t.id == pane.active_tab_id)
+            .or_else(|| pane.tabs.first())
+        else {
+            return pane.id.clone();
+        };
+        resolve_pane_tab_label(
+            tab.active_view,
+            &tab.path,
+            tab.custom_title.as_deref(),
+            session_title,
+        )
+    }
+
+    pub fn focused_terminal_session_id(&self) -> Option<String> {
+        let ws = self.active_workspace()?;
+        let pane = ws.panes.get(&ws.focused_pane_id)?;
+        let tab = pane
+            .tabs
+            .iter()
+            .find(|t| t.id == pane.active_tab_id)
+            .or_else(|| pane.tabs.first())?;
+        if tab.active_view == PaneViewModeDto::Terminal {
+            tab.terminal_session_id.clone()
+        } else {
+            None
+        }
+    }
+
+    pub fn session_id_for_pane(&self, pane_id: &str) -> Option<String> {
+        let ws = self.active_workspace()?;
+        let pane = ws.panes.get(pane_id)?;
+        let tab = pane
+            .tabs
+            .iter()
+            .find(|t| t.id == pane.active_tab_id)
+            .or_else(|| pane.tabs.first())?;
+        tab.terminal_session_id.clone()
+    }
+
+    pub fn pane_path(&self, pane_id: &str) -> Option<String> {
+        let ws = self.active_workspace()?;
+        let pane = ws.panes.get(pane_id)?;
+        let tab = pane
+            .tabs
+            .iter()
+            .find(|t| t.id == pane.active_tab_id)
+            .or_else(|| pane.tabs.first())?;
+        Some(tab.path.clone())
+    }
+
+    /// Updates a pane's active tab path and returns `(session_id, sync_locked)` for optional `sync_cd`.
+    pub fn navigate_pane(&mut self, pane_id: &str, new_path: String) -> (Option<String>, bool) {
+        if let Some(ws) = self.active_workspace_mut() {
+            if let Some(pane) = ws.panes.get_mut(pane_id) {
+                let idx = pane
+                    .tabs
+                    .iter()
+                    .position(|t| t.id == pane.active_tab_id)
+                    .unwrap_or(0);
+                if let Some(tab) = pane.tabs.get_mut(idx) {
+                    tab.path = new_path.clone();
+                    tab.history.push(new_path);
+                    tab.history_index = tab.history.len().saturating_sub(1);
+                    return (tab.terminal_session_id.clone(), tab.sync_locked);
+                }
+            }
+        }
+        (None, true)
+    }
+
+    pub fn ensure_terminal_spawned(&mut self, pool: &mut crate::terminal_pool::TerminalPool) {
+        let slots = self.compute_slots();
+        let mut to_spawn = Vec::new();
+        if let Some(ws) = self.active_workspace() {
+            for slot in &slots.panes {
+                if let Some(pane) = ws.panes.get(&slot.pane_id) {
+                    if let Some(tab) = pane
+                        .tabs
+                        .iter()
+                        .find(|t| t.id == pane.active_tab_id)
+                        .or_else(|| pane.tabs.first())
+                    {
+                        if tab.active_view == PaneViewModeDto::Terminal
+                            && tab.terminal_session_id.is_none()
+                        {
+                            to_spawn.push((
+                                slot.pane_id.clone(),
+                                tab.id.clone(),
+                                tab.shell_profile_id.clone(),
+                                tab.path.clone(),
+                                tab.elevated,
+                                (slot.width - 2.0).max(200.0),
+                                (slot.height - 58.0).max(120.0),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        for (pane_id, tab_id, profile_id, cwd, elevated, w, h) in to_spawn {
+            match pool.spawn_session(&pane_id, &tab_id, &profile_id, &cwd, elevated, w, h) {
+                Ok(sid) => {
+                    if let Some(ws) = self.active_workspace_mut() {
+                        if let Some(pane) = ws.panes.get_mut(&pane_id) {
+                            if let Some(tab) = pane.tabs.iter_mut().find(|t| t.id == tab_id) {
+                                tab.terminal_session_id = Some(sid);
+                            }
+                        }
+                    }
+                }
+                Err(err) => {
+                    self.status_text = format!("Terminal spawn failed: {err}");
+                }
+            }
+        }
+    }
+
+    pub fn split_direction_flag(horizontal: bool) -> SplitDirectionDto {
+        if horizontal {
+            SplitDirectionDto::Horizontal
+        } else {
+            SplitDirectionDto::Vertical
+        }
+    }
+}

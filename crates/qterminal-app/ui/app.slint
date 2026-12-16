@@ -1,0 +1,176 @@
+import { Tokens } from "tokens.slint";
+import { FileEntryItem, PaneSlotItem, SplitterSlotItem, WorkspaceTabItem } from "types.slint";
+import { Titlebar } from "titlebar.slint";
+import { SplitWorkspace } from "split_workspace.slint";
+import { CommandPaletteModal, PaletteEntryItem } from "command_palette.slint";
+import { SettingsModal, ShortcutRowItem } from "settings_modal.slint";
+
+export { Tokens, FileEntryItem, PaneSlotItem, SplitterSlotItem, WorkspaceTabItem, PaletteEntryItem, ShortcutRowItem }
+
+export component AppWindow inherits Window {
+    title: "QTerminal";
+    no-frame: true;
+    preferred-width: 1440px;
+    preferred-height: 900px;
+    min-width: 640px;
+    min-height: 420px;
+    background: Tokens.bg-app;
+
+    in-out property <[WorkspaceTabItem]> workspaces;
+    in-out property <[PaneSlotItem]> panes;
+    in-out property <[SplitterSlotItem]> splitters;
+    in-out property <string> active-template: "quad_2x2";
+    in-out property <bool> is-maximized: false;
+    in-out property <string> status-text: "Ready";
+    in-out property <string> renderer-label: "";
+    in-out property <bool> palette-open: false;
+    in-out property <[PaletteEntryItem]> palette-items;
+    in-out property <bool> settings-open: false;
+    in-out property <bool> is-korean: true;
+    in-out property <bool> show-hidden: false;
+    in-out property <[ShortcutRowItem]> shortcut-rows;
+
+    callback drag-window();
+    callback toggle-maximize();
+    callback minimize-window();
+    callback close-window();
+    callback select-workspace(string);
+    callback new-workspace();
+    callback apply-template(string);
+    callback toggle-theme();
+    callback open-palette();
+    callback open-settings();
+    callback close-modals();
+    callback palette-query-changed(string);
+    callback palette-execute(string);
+    callback set-dark-mode(bool);
+    callback set-comfortable(bool);
+    callback set-korean(bool);
+    callback set-show-hidden(bool);
+    callback viewport-resized(length, length);
+    callback focus-pane(string);
+    callback toggle-mode(string);
+    callback toggle-zoom(string);
+    callback split-pane(string, bool);
+    callback close-pane(string);
+    callback popout-wt(string);
+    callback scroll-terminal(string, int);
+    callback explorer-up(string);
+    callback explorer-refresh(string);
+    callback explorer-new-folder(string);
+    callback explorer-copy(string);
+    callback explorer-paste(string);
+    callback explorer-delete(string);
+    callback explorer-select(string, string);
+    callback explorer-open(string, string);
+    callback explorer-close-preview(string);
+    callback update-split-ratio(string, float);
+    callback reset-split-ratio(string);
+
+    VerticalLayout {
+        Titlebar {
+            workspaces: root.workspaces;
+            active-template: root.active-template;
+            is-maximized: root.is-maximized;
+            renderer-label: root.renderer-label;
+
+            drag-window => { root.drag-window(); }
+            toggle-maximize => { root.toggle-maximize(); }
+            minimize-window => { root.minimize-window(); }
+            close-window => { root.close-window(); }
+            select-workspace(id) => { root.select-workspace(id); }
+            new-workspace => { root.new-workspace(); }
+            apply-template(t) => { root.apply-template(t); }
+            toggle-theme => { root.toggle-theme(); }
+            open-palette => { root.open-palette(); }
+            open-settings => { root.open-settings(); }
+        }
+
+        workspace := SplitWorkspace {
+            vertical-stretch: 1;
+            panes: root.panes;
+            splitters: root.splitters;
+
+            viewport-resized(w, h) => { root.viewport-resized(w, h); }
+            focus-pane(id) => { root.focus-pane(id); }
+            toggle-mode(id) => { root.toggle-mode(id); }
+            toggle-zoom(id) => { root.toggle-zoom(id); }
+            split-pane(id, horiz) => { root.split-pane(id, horiz); }
+            close-pane(id) => { root.close-pane(id); }
+            popout-wt(id) => { root.popout-wt(id); }
+            scroll-terminal(id, d) => { root.scroll-terminal(id, d); }
+            explorer-up(id) => { root.explorer-up(id); }
+            explorer-refresh(id) => { root.explorer-refresh(id); }
+            explorer-new-folder(id) => { root.explorer-new-folder(id); }
+            explorer-copy(id) => { root.explorer-copy(id); }
+            explorer-paste(id) => { root.explorer-paste(id); }
+            explorer-delete(id) => { root.explorer-delete(id); }
+            explorer-select(id, p) => { root.explorer-select(id, p); }
+            explorer-open(id, p) => { root.explorer-open(id, p); }
+            explorer-close-preview(id) => { root.explorer-close-preview(id); }
+            update-split-ratio(id, r) => { root.update-split-ratio(id, r); }
+            reset-split-ratio(id) => { root.reset-split-ratio(id); }
+        }
+
+        // StatusBar (22px)
+        Rectangle {
+            height: Tokens.statusbar-height;
+            background: Tokens.bg-app;
+
+            Rectangle {
+                y: 0px;
+                width: parent.width;
+                height: 1px;
+                background: Tokens.border-subtle;
+            }
+
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                alignment: space-between;
+
+                Text {
+                    text: root.status-text;
+                    color: Tokens.text-secondary;
+                    font-family: Tokens.font-ui;
+                    font-size: Tokens.font-size-xs;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    text: "QTerminal v0.3.0-dev · Pure Rust + Slint";
+                    color: Tokens.text-muted;
+                    font-family: Tokens.font-mono;
+                    font-size: Tokens.font-size-xs;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+
+    CommandPaletteModal {
+        width: parent.width;
+        height: parent.height;
+        open: root.palette-open;
+        items: root.palette-items;
+        query-changed(q) => { root.palette-query-changed(q); }
+        execute-item(id) => { root.palette-execute(id); }
+        close => { root.close-modals(); }
+    }
+
+    SettingsModal {
+        width: parent.width;
+        height: parent.height;
+        open: root.settings-open;
+        dark-mode: Tokens.dark-mode;
+        comfortable: Tokens.comfortable;
+        is-korean: root.is-korean;
+        show-hidden: root.show-hidden;
+        shortcuts: root.shortcut-rows;
+        set-dark-mode(v) => { root.set-dark-mode(v); }
+        set-comfortable(v) => { root.set-comfortable(v); }
+        set-korean(v) => { root.set-korean(v); }
+        set-show-hidden(v) => { root.set-show-hidden(v); }
+        close => { root.close-modals(); }
+    }
+}

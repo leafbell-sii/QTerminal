@@ -1,0 +1,30 @@
+[package]
+name = "qterminal-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "qterminal"
+path = "src/main.rs"
+
+[features]
+default = ["renderer-femtovg-wgpu"]
+renderer-femtovg-wgpu = ["slint/renderer-femtovg-wgpu"]
+renderer-skia = ["slint/renderer-skia"]
+
+[dependencies]
+qterminal-protocol = { workspace = true }
+qterminal-core = { workspace = true }
+qterminal-infra = { workspace = true }
+qterminal-term-ui = { workspace = true }
+base64 = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+slint = { version = "1.14", default-features = false, features = ["compat-1-2", "std", "backend-winit", "unstable-winit-030", "renderer-software"] }
+
+[build-dependencies]
+slint-build = "1.14"
+
+[lints]
+workspace = true

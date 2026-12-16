@@ -1,0 +1,92 @@
+import { Tokens } from "tokens.slint";
+import { PaneSlotItem, SplitterSlotItem } from "types.slint";
+import { PaneFrame } from "pane_frame.slint";
+
+export component SplitWorkspace inherits Rectangle {
+    in property <[PaneSlotItem]> panes;
+    in property <[SplitterSlotItem]> splitters;
+
+    callback viewport-resized(length, length);
+    callback focus-pane(string);
+    callback toggle-mode(string);
+    callback toggle-zoom(string);
+    callback split-pane(string, bool);
+    callback close-pane(string);
+    callback popout-wt(string);
+    callback scroll-terminal(string, int);
+    callback explorer-up(string);
+    callback explorer-refresh(string);
+    callback explorer-new-folder(string);
+    callback explorer-copy(string);
+    callback explorer-paste(string);
+    callback explorer-delete(string);
+    callback explorer-select(string, string);
+    callback explorer-open(string, string);
+    callback explorer-close-preview(string);
+    callback update-split-ratio(string, float);
+    callback reset-split-ratio(string);
+
+    background: Tokens.bg-app;
+    clip: true;
+
+    changed width => { root.viewport-resized(self.width, self.height); }
+    changed height => { root.viewport-resized(self.width, self.height); }
+
+    // Flat-Slot Panes (never recursively nested; preserves terminal pool identity)
+    for pane in root.panes : PaneFrame {
+        visible: pane.visible;
+        x: pane.x;
+        y: pane.y;
+        width: pane.width;
+        height: pane.height;
+        slot: pane;
+
+        focus-pane(id) => { root.focus-pane(id); }
+        toggle-mode(id) => { root.toggle-mode(id); }
+        toggle-zoom(id) => { root.toggle-zoom(id); }
+        split-pane(id, horiz) => { root.split-pane(id, horiz); }
+        close-pane(id) => { root.close-pane(id); }
+        popout-wt(id) => { root.popout-wt(id); }
+        scroll-terminal(id, d) => { root.scroll-terminal(id, d); }
+        explorer-up(id) => { root.explorer-up(id); }
+        explorer-refresh(id) => { root.explorer-refresh(id); }
+        explorer-new-folder(id) => { root.explorer-new-folder(id); }
+        explorer-copy(id) => { root.explorer-copy(id); }
+        explorer-paste(id) => { root.explorer-paste(id); }
+        explorer-delete(id) => { root.explorer-delete(id); }
+        explorer-select(id, p) => { root.explorer-select(id, p); }
+        explorer-open(id, p) => { root.explorer-open(id, p); }
+        explorer-close-preview(id) => { root.explorer-close-preview(id); }
+    }
+
+    // Flat-Slot Splitters
+    for sp in root.splitters : Rectangle {
+        x: sp.x;
+        y: sp.y;
+        width: sp.width;
+        height: sp.height;
+        background: sp-ta.has-hover || sp-ta.pressed ? Tokens.accent-primary : Tokens.border-subtle;
+
+        sp-ta := TouchArea {
+            mouse-cursor: sp.is-horizontal ? col-resize : row-resize;
+            double-clicked => {
+                root.reset-split-ratio(sp.split-id);
+            }
+            moved => {
+                if (self.pressed && sp.container-size > 1px) {
+                    if (sp.is-horizontal) {
+                        root.update-split-ratio(
+                            sp.split-id,
+                            (sp.x + self.mouse-x - sp.container-start) / sp.container-size
+                        );
+                    } else {
+                        root.update-split-ratio(
+                            sp.split-id,
+                            (sp.y + self.mouse-y - sp.container-start) / sp.container-size
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
