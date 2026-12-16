@@ -86,3 +86,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 ### 5.2 문제 저장소 워크플로우 (`docs/Problems/`)
 * **접수**: `docs/Problems/Unsolved.md`의 `## 본문` 확인 후 없으면 `date`, `content`, `goal` 형식으로 등록.
 * **이관**: 해결 + Exit Gate 통과 후 `docs/Problems/Solved.md`에 발견일·해결일·`goal` 충족 여부·추가 개선사항 기록 후 `Unsolved.md`에서 삭제.
+
+## 6. Git 규칙
+* **커밋**: 테스트 단위로 커밋
+	- 작업 목표를 위한 소규모 작업 완료 및 테스트 진행 시 커밋
+	- 형식 예시: feat(app): 수정 내용
+* **푸시**: 해당하는 작업 완료 시 푸시
