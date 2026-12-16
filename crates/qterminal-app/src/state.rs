@@ -36,6 +36,9 @@ pub struct AppController {
     pub pending_filter_toggle: Option<String>,
     pub pending_terminal_copy: bool,
     pub pending_terminal_paste: bool,
+    pub pending_shell_menu_pane: Option<String>,
+    pub pending_kill_pane: Option<String>,
+    pub pending_bg_manager: bool,
     next_ws_seq: usize,
     next_tab_seq: usize,
 }
@@ -78,6 +81,9 @@ impl AppController {
             pending_filter_toggle: None,
             pending_terminal_copy: false,
             pending_terminal_paste: false,
+            pending_shell_menu_pane: None,
+            pending_kill_pane: None,
+            pending_bg_manager: false,
             next_ws_seq: 1,
             next_tab_seq: 1,
         };
@@ -405,6 +411,65 @@ impl AppController {
             }
         }
         synced
+    }
+
+    pub fn active_terminal_input_targets(&self) -> Vec<String> {
+        let Some(ws) = self.active_workspace() else {
+            return Vec::new();
+        };
+        if ws.broadcast_enabled {
+            let mut ids = Vec::new();
+            for (pane_id, pane) in &ws.panes {
+                if ws.broadcast_excluded_pane_ids.contains(pane_id) {
+                    continue;
+                }
+                if let Some(tab) = pane
+                    .tabs
+                    .iter()
+                    .find(|t| t.id == pane.active_tab_id)
+                    .or_else(|| pane.tabs.first())
+                {
+                    if tab.active_view == PaneViewModeDto::Terminal {
+                        if let Some(ref sid) = tab.terminal_session_id {
+                            ids.push(sid.clone());
+                        }
+                    }
+                }
+            }
+            if !ids.is_empty() {
+                return ids;
+            }
+        }
+        self.focused_terminal_session_id().into_iter().collect()
+    }
+
+    pub fn clear_pane_session(&mut self, pane_id: &str) {
+        if let Some(ws) = self.active_workspace_mut() {
+            if let Some(pane) = ws.panes.get_mut(pane_id) {
+                let idx = pane
+                    .tabs
+                    .iter()
+                    .position(|t| t.id == pane.active_tab_id)
+                    .unwrap_or(0);
+                if let Some(tab) = pane.tabs.get_mut(idx) {
+                    tab.terminal_session_id = None;
+                    tab.active_view = PaneViewModeDto::Explorer;
+                }
+            }
+        }
+    }
+
+    pub fn clear_session_by_id(&mut self, session_id: &str) {
+        for ws in &mut self.workspaces {
+            for pane in ws.panes.values_mut() {
+                for tab in &mut pane.tabs {
+                    if tab.terminal_session_id.as_deref() == Some(session_id) {
+                        tab.terminal_session_id = None;
+                        tab.active_view = PaneViewModeDto::Explorer;
+                    }
+                }
+            }
+        }
     }
 
     pub fn split_direction_flag(horizontal: bool) -> SplitDirectionDto {

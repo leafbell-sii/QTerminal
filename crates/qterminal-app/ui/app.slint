@@ -5,8 +5,9 @@ import { SplitWorkspace } from "split_workspace.slint";
 import { CommandPaletteModal, PaletteEntryItem } from "command_palette.slint";
 import { ExplorerContextMenu, ExplorerPromptModal } from "explorer_modals.slint";
 import { SettingsModal, ShortcutRowItem } from "settings_modal.slint";
+import { BackgroundTerminalsModal, BgTerminalItem, ShellMenuModal, ShellProfileItem } from "terminal_modals.slint";
 
-export { Tokens, FileEntryItem, PaneSlotItem, SplitterSlotItem, WorkspaceTabItem, PaletteEntryItem, ShortcutRowItem }
+export { Tokens, FileEntryItem, PaneSlotItem, SplitterSlotItem, WorkspaceTabItem, PaletteEntryItem, ShortcutRowItem, ShellProfileItem, BgTerminalItem }
 
 export component AppWindow inherits Window {
     title: "QTerminal";
@@ -42,6 +43,12 @@ export component AppWindow inherits Window {
     in-out property <string> prompt-mode: "";
     in-out property <string> prompt-target-path: "";
     in-out property <string> prompt-value: "";
+    in-out property <bool> broadcast-enabled: false;
+    in-out property <bool> shell-menu-open: false;
+    in-out property <string> shell-menu-pane-id: "";
+    in-out property <[ShellProfileItem]> shell-profiles;
+    in-out property <bool> bg-terminals-open: false;
+    in-out property <[BgTerminalItem]> bg-terminals;
 
     callback drag-window();
     callback toggle-maximize();
@@ -67,6 +74,14 @@ export component AppWindow inherits Window {
     callback split-pane(string, bool);
     callback close-pane(string);
     callback popout-wt(string);
+    callback open-shell-menu(string);
+    callback spawn-shell-profile(string, string, bool);
+    callback kill-terminal(string);
+    callback toggle-sync-lock(string);
+    callback toggle-broadcast();
+    callback bg-refresh();
+    callback bg-popout(string);
+    callback bg-kill(string);
     callback scroll-terminal(string, int);
     callback terminal-select-start(string, length, length);
     callback terminal-select-move(string, length, length);
@@ -111,6 +126,47 @@ export component AppWindow inherits Window {
             open-settings => { root.open-settings(); }
         }
 
+        // Broadcast Input Banner (26px)
+        if root.broadcast-enabled : Rectangle {
+            height: Tokens.broadcast-banner-height;
+            background: Tokens.status-broadcast-bg;
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 8px;
+
+                Text {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    text: "브로드캐스트 입력 활성 — 모든 터미널 패널에 동시 입력됩니다 (Ctrl+Shift+B 해제)";
+                    color: Tokens.status-broadcast-text;
+                    font-family: Tokens.font-ui;
+                    font-size: Tokens.font-size-xs;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                Rectangle {
+                    width: 48px;
+                    height: 18px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: Tokens.radius-sm;
+                    background: #00000033;
+                    Text {
+                        text: "해제";
+                        color: Tokens.status-broadcast-text;
+                        font-family: Tokens.font-ui;
+                        font-size: Tokens.font-size-xs;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea { clicked => { root.toggle-broadcast(); } }
+                }
+            }
+        }
+
         workspace := SplitWorkspace {
             vertical-stretch: 1;
             panes: root.panes;
@@ -123,6 +179,9 @@ export component AppWindow inherits Window {
             split-pane(id, horiz) => { root.split-pane(id, horiz); }
             close-pane(id) => { root.close-pane(id); }
             popout-wt(id) => { root.popout-wt(id); }
+            open-shell-menu(id) => { root.open-shell-menu(id); }
+            kill-terminal(id) => { root.kill-terminal(id); }
+            toggle-sync-lock(id) => { root.toggle-sync-lock(id); }
             scroll-terminal(id, d) => { root.scroll-terminal(id, d); }
             terminal-select-start(id, x, y) => { root.terminal-select-start(id, x, y); }
             terminal-select-move(id, x, y) => { root.terminal-select-move(id, x, y); }
@@ -234,5 +293,26 @@ export component AppWindow inherits Window {
         value <=> root.prompt-value;
         submit(pid, m, path, val) => { root.explorer-prompt-submit(pid, m, path, val); }
         close => { root.prompt-open = false; }
+    }
+
+    ShellMenuModal {
+        width: parent.width;
+        height: parent.height;
+        open: root.shell-menu-open;
+        pane-id: root.shell-menu-pane-id;
+        profiles: root.shell-profiles;
+        spawn-shell(pid, prof, elev) => { root.spawn-shell-profile(pid, prof, elev); }
+        close => { root.shell-menu-open = false; }
+    }
+
+    BackgroundTerminalsModal {
+        width: parent.width;
+        height: parent.height;
+        open: root.bg-terminals-open;
+        sessions: root.bg-terminals;
+        popout-session(sid) => { root.bg-popout(sid); }
+        kill-session(sid) => { root.bg-kill(sid); }
+        refresh => { root.bg-refresh(); }
+        close => { root.bg-terminals-open = false; }
     }
 }

@@ -8,7 +8,9 @@ use qterminal_infra::{
     DaemonPipeTransport, ElevatedPipeTransport, LocalConPtyTransport, ShellDiscoveryAdapter,
     ShellInitAdapter,
 };
-use qterminal_protocol::{PtyStreamEvent, TerminalSpawnRequest};
+use qterminal_protocol::{
+    BackgroundTerminalDto, PtyStreamEvent, ShellProfile, TerminalSpawnRequest,
+};
 use qterminal_term_ui::colors::TerminalPalette;
 use qterminal_term_ui::emulator::{CellPoint, TerminalEmulator};
 use qterminal_term_ui::input::{encode_key_to_vt, encode_paste_to_vt, VtModifiers};
@@ -326,6 +328,32 @@ impl TerminalPool {
         }
         if let Ok(s) = std::str::from_utf8(&bytes) {
             let _ = self.manager.write(&[session_id.to_string()], s);
+        }
+    }
+
+    pub fn list_profiles(&self) -> Vec<ShellProfile> {
+        self.manager.list_profiles()
+    }
+
+    pub fn list_sessions(&self) -> Vec<BackgroundTerminalDto> {
+        self.manager.list_sessions().unwrap_or_default()
+    }
+
+    pub fn send_key_targets(
+        &mut self,
+        session_ids: &[String],
+        code: &str,
+        text: Option<&str>,
+        mods: VtModifiers,
+    ) {
+        for sid in session_ids {
+            self.send_key(sid, code, text, mods);
+        }
+    }
+
+    pub fn send_committed_text_targets(&mut self, session_ids: &[String], text: &str) {
+        for sid in session_ids {
+            self.send_committed_text(sid, text);
         }
     }
 

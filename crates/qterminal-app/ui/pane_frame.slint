@@ -39,6 +39,9 @@ export component PaneFrame inherits Rectangle {
     callback split-pane(string, bool);
     callback close-pane(string);
     callback popout-wt(string);
+    callback open-shell-menu(string);
+    callback kill-terminal(string);
+    callback toggle-sync-lock(string);
     callback scroll-terminal(string, int);
     callback terminal-select-start(string, length, length);
     callback terminal-select-move(string, length, length);
@@ -211,25 +214,110 @@ export component PaneFrame inherits Rectangle {
                     }
                 }
 
-                if slot.is-terminal : Rectangle {
-                    width: 44px;
-                    height: 20px;
-                    y: (parent.height - self.height) / 2;
-                    border-radius: Tokens.radius-sm;
-                    background: wt-ta.has-hover ? Tokens.bg-hover : transparent;
-                    border-width: 1px;
-                    border-color: Tokens.border-subtle;
+                if slot.is-terminal : HorizontalLayout {
+                    spacing: 4px;
+                    alignment: end;
 
-                    Text {
-                        text: "WT";
-                        color: Tokens.text-secondary;
-                        font-family: Tokens.font-mono;
-                        font-size: Tokens.font-size-xs;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+                    if slot.elevated : Rectangle {
+                        width: 44px;
+                        height: 20px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Tokens.radius-sm;
+                        background: Tokens.status-elevated;
+                        Text {
+                            text: "ADMIN";
+                            color: Tokens.text-inverse;
+                            font-family: Tokens.font-mono;
+                            font-size: Tokens.font-size-xs;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
                     }
-                    wt-ta := TouchArea {
-                        clicked => { root.popout-wt(slot.pane-id); }
+
+                    Rectangle {
+                        width: 42px;
+                        height: 20px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Tokens.radius-sm;
+                        background: lock-ta.has-hover ? Tokens.bg-hover : (slot.sync-locked ? Tokens.accent-subtle : transparent);
+                        border-width: 1px;
+                        border-color: slot.sync-locked ? Tokens.accent-primary : Tokens.border-subtle;
+                        Text {
+                            text: slot.sync-locked ? "Lock" : "Sync";
+                            color: slot.sync-locked ? Tokens.accent-primary : Tokens.text-secondary;
+                            font-family: Tokens.font-mono;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        lock-ta := TouchArea {
+                            clicked => { root.toggle-sync-lock(slot.pane-id); }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 42px;
+                        height: 20px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Tokens.radius-sm;
+                        background: sh-ta.has-hover ? Tokens.bg-hover : transparent;
+                        border-width: 1px;
+                        border-color: Tokens.border-subtle;
+                        Text {
+                            text: "Shell";
+                            color: Tokens.text-secondary;
+                            font-family: Tokens.font-mono;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        sh-ta := TouchArea {
+                            clicked => { root.open-shell-menu(slot.pane-id); }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 34px;
+                        height: 20px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Tokens.radius-sm;
+                        background: kill-ta.has-hover ? Tokens.status-danger : transparent;
+                        border-width: 1px;
+                        border-color: Tokens.border-subtle;
+                        Text {
+                            text: "End";
+                            color: kill-ta.has-hover ? #ffffff : Tokens.status-danger;
+                            font-family: Tokens.font-mono;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        kill-ta := TouchArea {
+                            clicked => { root.kill-terminal(slot.pane-id); }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 34px;
+                        height: 20px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Tokens.radius-sm;
+                        background: wt-ta.has-hover ? Tokens.bg-hover : transparent;
+                        border-width: 1px;
+                        border-color: Tokens.border-subtle;
+
+                        Text {
+                            text: "WT";
+                            color: Tokens.text-secondary;
+                            font-family: Tokens.font-mono;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        wt-ta := TouchArea {
+                            clicked => { root.popout-wt(slot.pane-id); }
+                        }
                     }
                 }
             }

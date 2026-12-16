@@ -11,6 +11,7 @@ mod icon_bridge;
 mod modal_callbacks;
 mod platform;
 mod state;
+mod terminal_callbacks;
 mod terminal_pool;
 mod ui_callbacks;
 mod viewmodel;
@@ -34,6 +35,7 @@ use crate::platform::fonts::resolve_installed_fonts;
 use crate::platform::window_state::WindowStateTracker;
 use crate::platform::winit_bridge::{self, WinitInputEvent};
 use crate::state::AppController;
+use crate::terminal_callbacks::{bind_terminal_callbacks, open_bg_manager, open_shell_menu};
 use crate::terminal_pool::TerminalPool;
 use crate::ui_callbacks::{bind_pane_callbacks, bind_workspace_callbacks, bind_window_callbacks};
 use crate::viewmodel::sync_ui;
@@ -169,8 +171,9 @@ fn main() -> Result<(), slint::PlatformError> {
                     false
                 }
                 WinitInputEvent::ImeCommit(text) => {
-                    if let Some(sid) = c.borrow().focused_terminal_session_id() {
-                        p.borrow_mut().send_committed_text(&sid, &text);
+                    let targets = c.borrow().active_terminal_input_targets();
+                    if !targets.is_empty() {
+                        p.borrow_mut().send_committed_text_targets(&targets, &text);
                         return true;
                     }
                     false
@@ -219,15 +222,31 @@ fn main() -> Result<(), slint::PlatformError> {
                                 }
                             }
                         }
+                        let shell_pane = c.borrow_mut().pending_shell_menu_pane.take();
+                        let kill_pane = c.borrow_mut().pending_kill_pane.take();
+                        let open_bg = std::mem::take(&mut c.borrow_mut().pending_bg_manager);
+                        if let Some(pid) = kill_pane {
+                            if let Some(sid) = c.borrow().session_id_for_pane(&pid) {
+                                p.borrow_mut().kill_session(&sid);
+                            }
+                            c.borrow_mut().clear_pane_session(&pid);
+                        }
                         if let Some(a) = weak.upgrade() {
+                            if let Some(pid) = shell_pane {
+                                open_shell_menu(&a, &p.borrow(), &pid);
+                            }
+                            if open_bg {
+                                open_bg_manager(&a, &p.borrow());
+                            }
                             refresh_all(&a, &c, &p, &e);
                         }
                         return true;
                     }
                     if !event.is_composing {
-                        if let Some(sid) = c.borrow().focused_terminal_session_id() {
-                            p.borrow_mut().send_key(
-                                &sid,
+                        let targets = c.borrow().active_terminal_input_targets();
+                        if !targets.is_empty() {
+                            p.borrow_mut().send_key_targets(
+                                &targets,
                                 &event.code,
                                 text.as_deref(),
                                 VtModifiers {
@@ -290,6 +309,7 @@ fn main() -> Result<(), slint::PlatformError> {
     bind_pane_callbacks(&app, &ctrl, &pool, &explorer);
     bind_explorer_callbacks(&app, &ctrl, &pool, &explorer);
     bind_explorer_modal_callbacks(&app, &ctrl, &pool, &explorer);
+    bind_terminal_callbacks(&app, &ctrl, &pool, &explorer);
     bind_modal_callbacks(&app, &ctrl, &pool, &explorer, &config_service);
 
     app.run()

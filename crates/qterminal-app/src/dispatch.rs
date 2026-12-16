@@ -205,6 +205,32 @@ impl AppController {
                     }
                 }
             }
+            CommandInvocation::TerminalToggleBroadcast => {
+                if let Some(ws) = self.active_workspace_mut() {
+                    ws.broadcast_enabled = !ws.broadcast_enabled;
+                    let on = ws.broadcast_enabled;
+                    self.status_text = if on {
+                        "브로드캐스트 입력 활성화".to_string()
+                    } else {
+                        "브로드캐스트 입력 해제".to_string()
+                    };
+                }
+            }
+            CommandInvocation::TerminalOpenShellMenu { pane_id } => {
+                if let Some(ws) = self.active_workspace() {
+                    let target = pane_id.unwrap_or_else(|| ws.focused_pane_id.clone());
+                    self.pending_shell_menu_pane = Some(target);
+                }
+            }
+            CommandInvocation::TerminalKillActive { pane_id } => {
+                if let Some(ws) = self.active_workspace() {
+                    let target = pane_id.unwrap_or_else(|| ws.focused_pane_id.clone());
+                    self.pending_kill_pane = Some(target);
+                }
+            }
+            CommandInvocation::TerminalOpenBackgroundManager => {
+                self.pending_bg_manager = true;
+            }
             _ => {}
         }
     }

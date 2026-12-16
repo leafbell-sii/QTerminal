@@ -90,6 +90,7 @@ pub fn sync_ui(
         return;
     };
     app.set_active_template(SharedString::from(template_to_str(ws.active_template)));
+    app.set_broadcast_enabled(ws.broadcast_enabled);
 
     let computed = ctrl.compute_slots();
     let pane_items: Vec<PaneSlotItem> = computed

@@ -1,0 +1,303 @@
+import { ListView } from "std-widgets.slint";
+import { Tokens } from "tokens.slint";
+import { VectorIcon } from "icons.slint";
+
+export struct ShellProfileItem {
+    id: string,
+    label: string,
+}
+
+export struct BgTerminalItem {
+    session-id: string,
+    label: string,
+    cwd: string,
+    status: string,
+    elevated: bool,
+}
+
+export component ShellMenuModal inherits Rectangle {
+    in property <bool> open: false;
+    in property <string> pane-id: "";
+    in property <[ShellProfileItem]> profiles;
+
+    callback spawn-shell(string, string, bool); // (pane-id, profile-id, elevated)
+    callback close();
+
+    visible: open;
+    background: #00000088;
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    Rectangle {
+        width: 420px;
+        height: 300px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Tokens.bg-elevated;
+        border-width: 1px;
+        border-color: Tokens.border-default;
+        border-radius: Tokens.radius-md;
+        clip: true;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    text: "쉘 선택 (Ctrl+Shift+S)";
+                    color: Tokens.text-primary;
+                    font-family: Tokens.font-ui;
+                    font-size: 14px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 24px; height: 24px; border-radius: Tokens.radius-sm;
+                    background: x-ta.has-hover ? Tokens.status-danger : transparent;
+                    VectorIcon {
+                        icon-name: "close";
+                        icon-color: x-ta.has-hover ? #ffffff : Tokens.text-secondary;
+                        icon-size: 12px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    x-ta := TouchArea { clicked => { root.close(); } }
+                }
+            }
+
+            Rectangle { height: 1px; background: Tokens.border-subtle; }
+
+            ListView {
+                vertical-stretch: 1;
+                for prof in root.profiles : Rectangle {
+                    width: parent.width;
+                    height: 34px;
+                    border-radius: Tokens.radius-sm;
+                    background: row-ta.has-hover ? Tokens.bg-hover : transparent;
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 6px;
+
+                        Text {
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            text: prof.label;
+                            color: Tokens.text-primary;
+                            font-family: Tokens.font-ui;
+                            font-size: Tokens.font-size-ui;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        Rectangle {
+                            width: 62px; height: 22px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: Tokens.radius-sm;
+                            background: run-ta.has-hover ? Tokens.accent-primary : Tokens.bg-surface;
+                            border-width: 1px; border-color: Tokens.border-subtle;
+                            Text {
+                                text: "실행";
+                                color: run-ta.has-hover ? Tokens.text-inverse : Tokens.text-primary;
+                                font-family: Tokens.font-ui;
+                                font-size: Tokens.font-size-xs;
+                                horizontal-alignment: center; vertical-alignment: center;
+                            }
+                            run-ta := TouchArea {
+                                clicked => { root.spawn-shell(root.pane-id, prof.id, false); }
+                            }
+                        }
+
+                        Rectangle {
+                            width: 72px; height: 22px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: Tokens.radius-sm;
+                            background: uac-ta.has-hover ? Tokens.status-elevated : Tokens.bg-surface;
+                            border-width: 1px; border-color: Tokens.status-elevated;
+                            Text {
+                                text: "관리자";
+                                color: uac-ta.has-hover ? Tokens.text-inverse : Tokens.status-elevated;
+                                font-family: Tokens.font-ui;
+                                font-size: Tokens.font-size-xs;
+                                font-weight: 600;
+                                horizontal-alignment: center; vertical-alignment: center;
+                            }
+                            uac-ta := TouchArea {
+                                clicked => { root.spawn-shell(root.pane-id, prof.id, true); }
+                            }
+                        }
+                    }
+
+                    row-ta := TouchArea {
+                        clicked => { root.spawn-shell(root.pane-id, prof.id, false); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component BackgroundTerminalsModal inherits Rectangle {
+    in property <bool> open: false;
+    in property <[BgTerminalItem]> sessions;
+
+    callback popout-session(string);
+    callback kill-session(string);
+    callback refresh();
+    callback close();
+
+    visible: open;
+    background: #00000088;
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    Rectangle {
+        width: 560px;
+        height: 360px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Tokens.bg-elevated;
+        border-width: 1px;
+        border-color: Tokens.border-default;
+        border-radius: Tokens.radius-md;
+        clip: true;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    text: "백그라운드 / 영속 터미널 세션 (Ctrl+Shift+M)";
+                    color: Tokens.text-primary;
+                    font-family: Tokens.font-ui;
+                    font-size: 14px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 24px; height: 24px; border-radius: Tokens.radius-sm;
+                    background: r-ta.has-hover ? Tokens.bg-hover : transparent;
+                    VectorIcon {
+                        icon-name: "refresh";
+                        icon-color: Tokens.text-secondary;
+                        icon-size: 13px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    r-ta := TouchArea { clicked => { root.refresh(); } }
+                }
+                Rectangle {
+                    width: 24px; height: 24px; border-radius: Tokens.radius-sm;
+                    background: x-ta.has-hover ? Tokens.status-danger : transparent;
+                    VectorIcon {
+                        icon-name: "close";
+                        icon-color: x-ta.has-hover ? #ffffff : Tokens.text-secondary;
+                        icon-size: 12px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    x-ta := TouchArea { clicked => { root.close(); } }
+                }
+            }
+
+            Rectangle { height: 1px; background: Tokens.border-subtle; }
+
+            if root.sessions.length == 0 : Text {
+                vertical-stretch: 1;
+                text: "실행 중인 터미널 세션이 없습니다.";
+                color: Tokens.text-muted;
+                font-family: Tokens.font-ui;
+                font-size: Tokens.font-size-sm;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            if root.sessions.length > 0 : ListView {
+                vertical-stretch: 1;
+                for s in root.sessions : Rectangle {
+                    width: parent.width;
+                    height: 40px;
+                    border-radius: Tokens.radius-sm;
+                    background: Tokens.bg-surface;
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 8px;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            Text {
+                                min-width: 0px;
+                                text: s.elevated ? ("[ADMIN] " + s.label) : s.label;
+                                color: s.elevated ? Tokens.status-elevated : Tokens.text-primary;
+                                font-family: Tokens.font-ui;
+                                font-size: Tokens.font-size-sm;
+                                font-weight: 600;
+                                overflow: elide;
+                            }
+                            Text {
+                                min-width: 0px;
+                                text: s.cwd + " (" + s.status + ")";
+                                color: Tokens.text-muted;
+                                font-family: Tokens.font-mono;
+                                font-size: Tokens.font-size-xs;
+                                overflow: elide;
+                            }
+                        }
+
+                        Rectangle {
+                            width: 44px; height: 22px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: Tokens.radius-sm;
+                            background: wt-ta.has-hover ? Tokens.bg-hover : Tokens.bg-elevated;
+                            border-width: 1px; border-color: Tokens.border-subtle;
+                            Text {
+                                text: "WT";
+                                color: Tokens.text-secondary;
+                                font-family: Tokens.font-mono;
+                                font-size: Tokens.font-size-xs;
+                                horizontal-alignment: center; vertical-alignment: center;
+                            }
+                            wt-ta := TouchArea { clicked => { root.popout-session(s.session-id); } }
+                        }
+
+                        Rectangle {
+                            width: 48px; height: 22px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: Tokens.radius-sm;
+                            background: k-ta.has-hover ? Tokens.status-danger : Tokens.bg-elevated;
+                            border-width: 1px; border-color: Tokens.status-danger;
+                            Text {
+                                text: "종료";
+                                color: k-ta.has-hover ? #ffffff : Tokens.status-danger;
+                                font-family: Tokens.font-ui;
+                                font-size: Tokens.font-size-xs;
+                                horizontal-alignment: center; vertical-alignment: center;
+                            }
+                            k-ta := TouchArea { clicked => { root.kill-session(s.session-id); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
