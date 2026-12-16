@@ -248,6 +248,10 @@ impl TerminalPool {
         let _ = self.manager.popout_to_windows_terminal(session_id, title);
     }
 
+    pub fn sync_cd(&self, session_id: &str, target_dir: &str) {
+        let _ = self.manager.sync_cd(session_id, target_dir, false);
+    }
+
     pub fn kill_session(&mut self, session_id: &str) {
         let _ = self.manager.kill(session_id);
         self.sessions.remove(session_id);

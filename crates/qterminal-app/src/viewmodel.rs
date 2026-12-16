@@ -2,6 +2,7 @@ use qterminal_core::layout::LayoutTemplateId;
 use qterminal_protocol::{PaneViewModeDto, SplitDirectionDto};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
+use crate::explorer_controller::ExplorerController;
 use crate::generated::{AppWindow, PaneSlotItem, SplitterSlotItem, Tokens, WorkspaceTabItem};
 use crate::state::AppController;
 use crate::terminal_pool::TerminalPool;
@@ -39,7 +40,12 @@ pub fn parse_template(raw: &str) -> LayoutTemplateId {
     }
 }
 
-pub fn sync_ui(app: &AppWindow, ctrl: &AppController, pool: &mut TerminalPool) {
+pub fn sync_ui(
+    app: &AppWindow,
+    ctrl: &AppController,
+    pool: &mut TerminalPool,
+    explorer: &mut ExplorerController,
+) {
     let tokens = app.global::<Tokens>();
     tokens.set_dark_mode(ctrl.dark_mode);
     tokens.set_comfortable(ctrl.comfortable);
@@ -101,6 +107,16 @@ pub fn sync_ui(app: &AppWindow, ctrl: &AppController, pool: &mut TerminalPool) {
                 .as_deref()
                 .or_else(|| active_tab.map(|t| t.path.as_str()))
                 .unwrap_or(r"C:\");
+            if !is_terminal && slot.visible {
+                explorer.ensure_loaded(&slot.pane_id, path, false);
+            }
+            let entries = if !is_terminal && slot.visible {
+                explorer.build_entry_model(&slot.pane_id, ctrl.dark_mode)
+            } else {
+                ModelRc::new(VecModel::default())
+            };
+            let git_branch = explorer.git_branch(&slot.pane_id).to_string();
+            let (preview_title, preview_body) = explorer.preview_for(&slot.pane_id);
             let label = pane
                 .map(|p| ctrl.pane_tab_label_with_title(p, live_title.as_deref()))
                 .unwrap_or_else(|| slot.pane_id.clone());
@@ -118,6 +134,10 @@ pub fn sync_ui(app: &AppWindow, ctrl: &AppController, pool: &mut TerminalPool) {
                 is_terminal,
                 has_terminal_image,
                 terminal_image,
+                entries,
+                git_branch: SharedString::from(git_branch),
+                preview_title: SharedString::from(preview_title),
+                preview_body: SharedString::from(preview_body),
                 tab_label: SharedString::from(label),
                 path: SharedString::from(path),
                 sync_locked: active_tab.is_some_and(|t| t.sync_locked),

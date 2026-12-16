@@ -4,6 +4,17 @@ export struct WorkspaceTabItem {
     active: bool,
 }
 
+export struct FileEntryItem {
+    name: string,
+    path: string,
+    is-dir: bool,
+    size-text: string,
+    ext-text: string,
+    git-badge: string,
+    name-color: color,
+    selected: bool,
+}
+
 export struct PaneSlotItem {
     pane-id: string,
     index: int,
@@ -17,6 +28,10 @@ export struct PaneSlotItem {
     is-terminal: bool,
     has-terminal-image: bool,
     terminal-image: image,
+    entries: [FileEntryItem],
+    git-branch: string,
+    preview-title: string,
+    preview-body: string,
     tab-label: string,
     path: string,
     sync-locked: bool,

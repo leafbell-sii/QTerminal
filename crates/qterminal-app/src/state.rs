@@ -244,6 +244,37 @@ impl AppController {
         tab.terminal_session_id.clone()
     }
 
+    pub fn pane_path(&self, pane_id: &str) -> Option<String> {
+        let ws = self.active_workspace()?;
+        let pane = ws.panes.get(pane_id)?;
+        let tab = pane
+            .tabs
+            .iter()
+            .find(|t| t.id == pane.active_tab_id)
+            .or_else(|| pane.tabs.first())?;
+        Some(tab.path.clone())
+    }
+
+    /// Updates a pane's active tab path and returns `(session_id, sync_locked)` for optional `sync_cd`.
+    pub fn navigate_pane(&mut self, pane_id: &str, new_path: String) -> (Option<String>, bool) {
+        if let Some(ws) = self.active_workspace_mut() {
+            if let Some(pane) = ws.panes.get_mut(pane_id) {
+                let idx = pane
+                    .tabs
+                    .iter()
+                    .position(|t| t.id == pane.active_tab_id)
+                    .unwrap_or(0);
+                if let Some(tab) = pane.tabs.get_mut(idx) {
+                    tab.path = new_path.clone();
+                    tab.history.push(new_path);
+                    tab.history_index = tab.history.len().saturating_sub(1);
+                    return (tab.terminal_session_id.clone(), tab.sync_locked);
+                }
+            }
+        }
+        (None, true)
+    }
+
     pub fn ensure_terminal_spawned(&mut self, pool: &mut crate::terminal_pool::TerminalPool) {
         let slots = self.compute_slots();
         let mut to_spawn = Vec::new();

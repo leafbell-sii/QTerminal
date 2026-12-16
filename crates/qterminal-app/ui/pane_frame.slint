@@ -1,5 +1,6 @@
 import { Tokens } from "tokens.slint";
 import { PaneSlotItem } from "types.slint";
+import { ExplorerView } from "explorer_view.slint";
 
 export component PaneFrame inherits Rectangle {
     in property <PaneSlotItem> slot;
@@ -11,6 +12,15 @@ export component PaneFrame inherits Rectangle {
     callback close-pane(string);
     callback popout-wt(string);
     callback scroll-terminal(string, int);
+    callback explorer-up(string);
+    callback explorer-refresh(string);
+    callback explorer-new-folder(string);
+    callback explorer-copy(string);
+    callback explorer-paste(string);
+    callback explorer-delete(string);
+    callback explorer-select(string, string);
+    callback explorer-open(string, string);
+    callback explorer-close-preview(string);
 
     background: slot.is-terminal ? Tokens.bg-terminal : Tokens.bg-surface;
     border-width: 1px;
@@ -234,24 +244,30 @@ export component PaneFrame inherits Rectangle {
                 }
             }
 
-            if !slot.is-terminal : VerticalLayout {
-                alignment: center;
-                spacing: 6px;
+            if !slot.is-terminal : ExplorerView {
+                width: parent.width;
+                height: parent.height;
+                pane-id: slot.pane-id;
+                entries: slot.entries;
+                git-branch: slot.git-branch;
+                preview-title: slot.preview-title;
+                preview-body: slot.preview-body;
 
-                Text {
-                    text: "Native File Explorer (Phase 5)";
-                    color: Tokens.text-secondary;
-                    font-family: Tokens.font-ui;
-                    font-size: Tokens.font-size-ui;
-                    horizontal-alignment: center;
+                navigate-up(id) => { root.explorer-up(id); }
+                refresh-dir(id) => { root.explorer-refresh(id); }
+                new-folder(id) => { root.explorer-new-folder(id); }
+                copy-selected(id) => { root.explorer-copy(id); }
+                paste-into(id) => { root.explorer-paste(id); }
+                delete-selected(id) => { root.explorer-delete(id); }
+                select-entry(id, p) => {
+                    root.focus-pane(id);
+                    root.explorer-select(id, p);
                 }
-                Text {
-                    text: "Ctrl+` 터미널 전환 · Alt+화살표 포커스 이동";
-                    color: Tokens.text-muted;
-                    font-family: Tokens.font-ui;
-                    font-size: Tokens.font-size-sm;
-                    horizontal-alignment: center;
+                open-entry(id, p) => {
+                    root.focus-pane(id);
+                    root.explorer-open(id, p);
                 }
+                close-preview(id) => { root.explorer-close-preview(id); }
             }
         }
     }

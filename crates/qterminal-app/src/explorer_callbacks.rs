@@ -1,0 +1,190 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use slint::ComponentHandle;
+
+use crate::explorer_controller::ExplorerController;
+use crate::generated::AppWindow;
+use crate::state::AppController;
+use crate::terminal_pool::TerminalPool;
+use crate::viewmodel::sync_ui;
+
+pub type SharedCtrl = Rc<RefCell<AppController>>;
+pub type SharedPool = Rc<RefCell<TerminalPool>>;
+pub type SharedExplorer = Rc<RefCell<ExplorerController>>;
+
+pub fn refresh_all(
+    app: &AppWindow,
+    ctrl: &SharedCtrl,
+    pool: &SharedPool,
+    explorer: &SharedExplorer,
+) {
+    let mut c = ctrl.borrow_mut();
+    let mut p = pool.borrow_mut();
+    let mut e = explorer.borrow_mut();
+    c.ensure_terminal_spawned(&mut p);
+    sync_ui(app, &c, &mut p, &mut e);
+}
+
+pub fn bind_explorer_callbacks(
+    app: &AppWindow,
+    ctrl: &SharedCtrl,
+    pool: &SharedPool,
+    explorer: &SharedExplorer,
+) {
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
+    app.on_explorer_up(move |pane_id| {
+        let cur = c.borrow().pane_path(pane_id.as_str());
+        if let Some(parent) = cur.as_deref().and_then(ExplorerController::navigate_up) {
+            let (sid, locked) = c.borrow_mut().navigate_pane(pane_id.as_str(), parent.clone());
+            e.borrow_mut().refresh_pane(pane_id.as_str(), &parent, false);
+            if let (Some(sid), false) = (sid, locked) {
+                p.borrow().sync_cd(&sid, &parent);
+            }
+            if let Some(a) = weak.upgrade() {
+                refresh_all(&a, &c, &p, &e);
+            }
+        }
+    });
+
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
+    app.on_explorer_refresh(move |pane_id| {
+        if let Some(path) = c.borrow().pane_path(pane_id.as_str()) {
+            e.borrow_mut().refresh_pane(pane_id.as_str(), &path, false);
+            if let Some(a) = weak.upgrade() {
+                refresh_all(&a, &c, &p, &e);
+            }
+        }
+    });
+
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
+    app.on_explorer_new_folder(move |pane_id| {
+        if let Some(path) = c.borrow().pane_path(pane_id.as_str()) {
+            let msg = e
+                .borrow_mut()
+                .create_new_folder(pane_id.as_str(), &path, false);
+            c.borrow_mut().status_text = match msg {
+                Ok(s) | Err(s) => s,
+            };
+            if let Some(a) = weak.upgrade() {
+                refresh_all(&a, &c, &p, &e);
+            }
+        }
+    });
+
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
+    app.on_explorer_copy(move |pane_id| {
+        let msg = e.borrow().copy_selected(pane_id.as_str());
+        c.borrow_mut().status_text = match msg {
+            Ok(s) | Err(s) => s,
+        };
+        if let Some(a) = weak.upgrade() {
+            refresh_all(&a, &c, &p, &e);
+        }
+    });
+
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
+    app.on_explorer_paste(move |pane_id| {
+        if let Some(path) = c.borrow().pane_path(pane_id.as_str()) {
+            let msg = e.borrow_mut().paste_into(pane_id.as_str(), &path, false);
+            c.borrow_mut().status_text = match msg {
+                Ok(s) | Err(s) => s,
+            };
+            if let Some(a) = weak.upgrade() {
+                refresh_all(&a, &c, &p, &e);
+            }
+        }
+    });
+
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
+    app.on_explorer_delete(move |pane_id| {
+        if let Some(path) = c.borrow().pane_path(pane_id.as_str()) {
+            let msg = e.borrow_mut().delete_selected(pane_id.as_str(), &path, false);
+            c.borrow_mut().status_text = match msg {
+                Ok(s) | Err(s) => s,
+            };
+            if let Some(a) = weak.upgrade() {
+                refresh_all(&a, &c, &p, &e);
+            }
+        }
+    });
+
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
+    app.on_explorer_select(move |pane_id, entry_path| {
+        e.borrow_mut()
+            .select_entry(pane_id.as_str(), entry_path.as_str());
+        if let Some(a) = weak.upgrade() {
+            refresh_all(&a, &c, &p, &e);
+        }
+    });
+
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
+    app.on_explorer_open(move |pane_id, entry_path| {
+        let next_dir = e
+            .borrow_mut()
+            .open_entry(pane_id.as_str(), entry_path.as_str());
+        if let Some(dir) = next_dir {
+            let (sid, locked) = c.borrow_mut().navigate_pane(pane_id.as_str(), dir.clone());
+            e.borrow_mut().refresh_pane(pane_id.as_str(), &dir, false);
+            if let (Some(sid), false) = (sid, locked) {
+                p.borrow().sync_cd(&sid, &dir);
+            }
+        }
+        if let Some(a) = weak.upgrade() {
+            refresh_all(&a, &c, &p, &e);
+        }
+    });
+
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
+    app.on_explorer_close_preview(move |pane_id| {
+        e.borrow_mut().close_preview(pane_id.as_str());
+        if let Some(a) = weak.upgrade() {
+            refresh_all(&a, &c, &p, &e);
+        }
+    });
+}

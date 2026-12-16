@@ -14,6 +14,15 @@ export component SplitWorkspace inherits Rectangle {
     callback close-pane(string);
     callback popout-wt(string);
     callback scroll-terminal(string, int);
+    callback explorer-up(string);
+    callback explorer-refresh(string);
+    callback explorer-new-folder(string);
+    callback explorer-copy(string);
+    callback explorer-paste(string);
+    callback explorer-delete(string);
+    callback explorer-select(string, string);
+    callback explorer-open(string, string);
+    callback explorer-close-preview(string);
     callback update-split-ratio(string, float);
     callback reset-split-ratio(string);
 
@@ -39,6 +48,15 @@ export component SplitWorkspace inherits Rectangle {
         close-pane(id) => { root.close-pane(id); }
         popout-wt(id) => { root.popout-wt(id); }
         scroll-terminal(id, d) => { root.scroll-terminal(id, d); }
+        explorer-up(id) => { root.explorer-up(id); }
+        explorer-refresh(id) => { root.explorer-refresh(id); }
+        explorer-new-folder(id) => { root.explorer-new-folder(id); }
+        explorer-copy(id) => { root.explorer-copy(id); }
+        explorer-paste(id) => { root.explorer-paste(id); }
+        explorer-delete(id) => { root.explorer-delete(id); }
+        explorer-select(id, p) => { root.explorer-select(id, p); }
+        explorer-open(id, p) => { root.explorer-open(id, p); }
+        explorer-close-preview(id) => { root.explorer-close-preview(id); }
     }
 
     // Flat-Slot Splitters
