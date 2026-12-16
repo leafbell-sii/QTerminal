@@ -121,6 +121,7 @@ export component AppWindow inherits Window {
     callback explorer-context-menu(string, string, string);
     callback explorer-context-action(string, string, string);
     callback explorer-prompt-submit(string, string, string, string);
+    callback explorer-save-preview(string, string);
     callback explorer-close-preview(string);
     callback update-split-ratio(string, float);
     callback reset-split-ratio(string);
@@ -226,6 +227,7 @@ export component AppWindow inherits Window {
             explorer-select(id, p) => { root.explorer-select(id, p); }
             explorer-open(id, p) => { root.explorer-open(id, p); }
             explorer-context-menu(id, p, n) => { root.explorer-context-menu(id, p, n); }
+            explorer-save-preview(id, c) => { root.explorer-save-preview(id, c); }
             explorer-close-preview(id) => { root.explorer-close-preview(id); }
             update-split-ratio(id, r) => { root.update-split-ratio(id, r); }
             reset-split-ratio(id) => { root.reset-split-ratio(id); }

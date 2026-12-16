@@ -1,4 +1,4 @@
-import { LineEdit, ListView, ScrollView } from "std-widgets.slint";
+import { LineEdit, ListView, TextEdit } from "std-widgets.slint";
 import { Tokens } from "tokens.slint";
 import { FileEntryItem } from "types.slint";
 import { VectorIcon } from "icons.slint";
@@ -64,7 +64,10 @@ export component ExplorerView inherits Rectangle {
     in property <[FileEntryItem]> entries;
     in property <string> git-branch: "";
     in property <string> preview-title: "";
-    in property <string> preview-body: "";
+    in property <string> preview-path: "";
+    in-out property <string> preview-body: "";
+    in property <bool> preview-is-image: false;
+    in property <image> preview-image;
     in property <bool> can-go-back: false;
     in property <bool> can-go-forward: false;
     in property <string> sort-field: "name";
@@ -90,6 +93,7 @@ export component ExplorerView inherits Rectangle {
     callback select-entry(string, string);
     callback open-entry(string, string);
     callback context-menu(string, string, string);
+    callback save-preview(string, string);
     callback close-preview(string);
 
     background: Tokens.bg-surface;
@@ -465,12 +469,12 @@ export component ExplorerView inherits Rectangle {
             }
         }
 
-        // Inline Text / Markdown File Preview Drawer
+        // Inline Image / Text / Code File Viewer & Editor
         if root.preview-title != "" : VerticalLayout {
             vertical-stretch: 1;
 
             Rectangle {
-                height: 24px;
+                height: 26px;
                 background: Tokens.bg-app;
 
                 HorizontalLayout {
@@ -489,6 +493,26 @@ export component ExplorerView inherits Rectangle {
                         overflow: elide;
                     }
 
+                    if !root.preview-is-image : Rectangle {
+                        width: 46px;
+                        height: 20px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Tokens.radius-sm;
+                        background: save-ta.has-hover ? Tokens.accent-hover : Tokens.accent-primary;
+                        Text {
+                            text: "저장";
+                            color: Tokens.text-inverse;
+                            font-family: Tokens.font-ui;
+                            font-size: Tokens.font-size-xs;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        save-ta := TouchArea {
+                            clicked => { root.save-preview(root.pane-id, root.preview-body); }
+                        }
+                    }
+
                     ToolIconButton {
                         y: (parent.height - self.height) / 2;
                         icon-name: "close";
@@ -497,15 +521,23 @@ export component ExplorerView inherits Rectangle {
                 }
             }
 
-            ScrollView {
+            if root.preview-is-image : Rectangle {
                 vertical-stretch: 1;
-                Text {
-                    text: root.preview-body;
-                    color: Tokens.text-primary;
-                    font-family: Tokens.font-ui;
-                    font-size: Tokens.font-size-sm;
-                    wrap: word-wrap;
+                background: Tokens.bg-terminal;
+                Image {
+                    width: parent.width - 16px;
+                    height: parent.height - 16px;
+                    x: 8px;
+                    y: 8px;
+                    source: root.preview-image;
+                    image-fit: contain;
                 }
+            }
+
+            if !root.preview-is-image : TextEdit {
+                vertical-stretch: 1;
+                text <=> root.preview-body;
+                font-size: Tokens.font-size-sm;
             }
         }
     }

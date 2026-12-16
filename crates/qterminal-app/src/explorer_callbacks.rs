@@ -293,6 +293,24 @@ pub fn bind_explorer_callbacks(
         Rc::clone(pool),
         Rc::clone(explorer),
     );
+    app.on_explorer_save_preview(move |pane_id, content| {
+        let msg = e
+            .borrow_mut()
+            .save_preview(pane_id.as_str(), content.as_str());
+        c.borrow_mut().status_text = match msg {
+            Ok(s) | Err(s) => s,
+        };
+        if let Some(a) = weak.upgrade() {
+            refresh_all(&a, &c, &p, &e);
+        }
+    });
+
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
     app.on_explorer_close_preview(move |pane_id| {
         e.borrow_mut().close_preview(pane_id.as_str());
         if let Some(a) = weak.upgrade() {

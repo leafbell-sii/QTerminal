@@ -29,7 +29,9 @@ pub struct PaneExplorerCache {
     pub git_by_name: HashMap<String, GitFileStatus>,
     pub selected_path: Option<String>,
     pub preview_title: Option<String>,
+    pub preview_path: Option<String>,
     pub preview_body: Option<String>,
+    pub preview_image: Option<Image>,
     pub sort_field: SortField,
     pub sort_order: SortOrder,
     pub filter_open: bool,
@@ -122,7 +124,9 @@ impl ExplorerController {
         let prev = self.panes.get(pane_id);
         let selected_path = prev.and_then(|p| p.selected_path.clone());
         let preview_title = prev.and_then(|p| p.preview_title.clone());
+        let preview_path = prev.and_then(|p| p.preview_path.clone());
         let preview_body = prev.and_then(|p| p.preview_body.clone());
+        let preview_image = prev.and_then(|p| p.preview_image.clone());
         let sort_field = prev.map(|p| p.sort_field).unwrap_or(SortField::Name);
         let sort_order = prev.map(|p| p.sort_order).unwrap_or(SortOrder::Asc);
         let filter_open = prev.is_some_and(|p| p.filter_open);
@@ -141,7 +145,9 @@ impl ExplorerController {
                 git_by_name,
                 selected_path,
                 preview_title,
+                preview_path,
                 preview_body,
+                preview_image,
                 sort_field,
                 sort_order,
                 filter_open,
@@ -170,6 +176,26 @@ impl ExplorerController {
         if kind == Some(EntryKind::Directory) {
             return Some(entry_path.to_string());
         }
+        let lower = entry_path.to_ascii_lowercase();
+        let is_image_ext = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".ico"]
+            .iter()
+            .any(|ext| lower.ends_with(ext));
+        if is_image_ext {
+            if let Ok(img) = Image::load_from_path(std::path::Path::new(entry_path)) {
+                let title = entry_path
+                    .rsplit(['\\', '/'])
+                    .next()
+                    .unwrap_or(entry_path)
+                    .to_string();
+                if let Some(cache) = self.panes.get_mut(pane_id) {
+                    cache.preview_title = Some(title);
+                    cache.preview_path = Some(entry_path.to_string());
+                    cache.preview_body = None;
+                    cache.preview_image = Some(img);
+                }
+                return None;
+            }
+        }
         if let Ok(preview) = self.service.read_file_preview(entry_path, None) {
             if preview.kind == FilePreviewKind::Text {
                 let raw = preview.content.unwrap_or_default();
@@ -185,7 +211,9 @@ impl ExplorerController {
                     .to_string();
                 if let Some(cache) = self.panes.get_mut(pane_id) {
                     cache.preview_title = Some(title);
+                    cache.preview_path = Some(entry_path.to_string());
                     cache.preview_body = Some(body);
+                    cache.preview_image = None;
                 }
                 return None;
             }
@@ -194,10 +222,27 @@ impl ExplorerController {
         None
     }
 
+    pub fn save_preview(&mut self, pane_id: &str, content: &str) -> Result<String, String> {
+        let path = self
+            .panes
+            .get(pane_id)
+            .and_then(|c| c.preview_path.clone())
+            .ok_or_else(|| "열린 파일이 없습니다".to_string())?;
+        self.service
+            .write_text_file(&path, content)
+            .map_err(|e| e.detail.unwrap_or(e.message_key))?;
+        if let Some(cache) = self.panes.get_mut(pane_id) {
+            cache.preview_body = Some(content.to_string());
+        }
+        Ok(format!("저장 완료: {path}"))
+    }
+
     pub fn close_preview(&mut self, pane_id: &str) {
         if let Some(cache) = self.panes.get_mut(pane_id) {
             cache.preview_title = None;
+            cache.preview_path = None;
             cache.preview_body = None;
+            cache.preview_image = None;
         }
     }
 
@@ -308,16 +353,19 @@ impl ExplorerController {
             .unwrap_or("")
     }
 
-    pub fn preview_for(&self, pane_id: &str) -> (String, String) {
+    pub fn preview_for(&self, pane_id: &str) -> (String, String, String, bool, Image) {
         self.panes
             .get(pane_id)
             .and_then(|c| {
-                Some((
-                    c.preview_title.clone()?,
-                    c.preview_body.clone().unwrap_or_default(),
-                ))
+                let title = c.preview_title.clone()?;
+                let path = c.preview_path.clone().unwrap_or_default();
+                let body = c.preview_body.clone().unwrap_or_default();
+                match &c.preview_image {
+                    Some(img) => Some((title, path, body, true, img.clone())),
+                    None => Some((title, path, body, false, Image::default())),
+                }
             })
-            .unwrap_or_default()
+            .unwrap_or_else(|| (String::new(), String::new(), String::new(), false, Image::default()))
     }
 
     pub fn refresh_all_loaded(&mut self, show_hidden: bool) {

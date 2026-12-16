@@ -140,7 +140,8 @@ pub fn sync_ui(
                 ModelRc::new(VecModel::default())
             };
             let git_branch = explorer.git_branch(&slot.pane_id).to_string();
-            let (preview_title, preview_body) = explorer.preview_for(&slot.pane_id);
+            let (preview_title, preview_path, preview_body, preview_is_image, preview_image) =
+                explorer.preview_for(&slot.pane_id);
             let (sort_field, sort_asc, filter_open, filter_query) =
                 explorer.sort_and_filter_state(&slot.pane_id);
             let can_go_back = active_tab.is_some_and(|t| t.history_index > 0);
@@ -193,7 +194,10 @@ pub fn sync_ui(
                 entries,
                 git_branch: SharedString::from(git_branch),
                 preview_title: SharedString::from(preview_title),
+                preview_path: SharedString::from(preview_path),
                 preview_body: SharedString::from(preview_body),
+                preview_is_image,
+                preview_image,
                 tabs: tabs_model,
                 tab_label: SharedString::from(label),
                 path: SharedString::from(path),

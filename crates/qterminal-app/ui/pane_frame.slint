@@ -67,6 +67,7 @@ export component PaneFrame inherits Rectangle {
     callback explorer-select(string, string);
     callback explorer-open(string, string);
     callback explorer-context-menu(string, string, string);
+    callback explorer-save-preview(string, string);
     callback explorer-close-preview(string);
 
     property <bool> editing-address: false;
@@ -462,7 +463,10 @@ export component PaneFrame inherits Rectangle {
                 entries: slot.entries;
                 git-branch: slot.git-branch;
                 preview-title: slot.preview-title;
+                preview-path: slot.preview-path;
                 preview-body: slot.preview-body;
+                preview-is-image: slot.preview-is-image;
+                preview-image: slot.preview-image;
                 can-go-back: slot.can-go-back;
                 can-go-forward: slot.can-go-forward;
                 sort-field: slot.sort-field;
@@ -497,6 +501,7 @@ export component PaneFrame inherits Rectangle {
                     root.focus-pane(id);
                     root.explorer-context-menu(id, p, name);
                 }
+                save-preview(id, content) => { root.explorer-save-preview(id, content); }
                 close-preview(id) => { root.explorer-close-preview(id); }
             }
         }
