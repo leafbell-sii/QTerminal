@@ -1,10 +1,16 @@
+pub mod commands;
 pub mod explorer;
+pub mod explorer_ui;
+pub mod layout;
 pub mod ports;
 pub mod preset;
 pub mod schema;
 pub mod services;
+pub mod shortcuts;
 pub mod terminal;
+pub mod terminal_ui;
 pub mod window;
+pub mod workspace;
 
 pub use explorer::{
     default_file_color_config, generate_conflict_free_name, natural_cmp, normalize_win_path_key,

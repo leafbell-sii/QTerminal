@@ -7,11 +7,11 @@
 
 ## 1. 현재 상태 (Current Status)
 
-* **현재 단계**: **Phase 1 — WebView2 → Slint 클린 컷오버 & 문서 전면 개편 완료** (브랜치 `refactor/slint-ui`)
+* **현재 단계**: **Phase 2 — 순수 UI-비의존 도메인 로직 `qterminal-core` 승격 완료** (브랜치 `refactor/slint-ui`)
 * **버전**: `0.3.0-dev` (구 Tauri/WebView2 `v0.2.1`은 태그 `v0.2.1-tauri-final` / 브랜치 `legacy/tauri-webview-v0.2.1`에 무손실 동결)
 * **기준 커밋**: `8d63fdd` (`chore: freeze Tauri/WebView2 v0.2.1 before Slint refactor`)
 * **최종 Exit Gate**: 통과 (2026-12-16)
-  * `cargo test --workspace --offline --exclude qterminal-infra`: `qterminal-core` **71** (unit 67 + `terminal_manager` 3 + `architecture_boundaries` 1), `qterminal-protocol` **15**, `qterminal-pty-daemon` **3**, `qterminal-elevated-helper` **2**
+  * `cargo test --workspace --offline --exclude qterminal-infra`: `qterminal-core` **101** (unit 97 + `terminal_manager` 3 + `architecture_boundaries` 1), `qterminal-protocol` **15**, `qterminal-pty-daemon` **3**, `qterminal-elevated-helper` **2**
   * `cargo test -p qterminal-infra --offline --lib shell_init`: **1 passed**
   * `cargo clippy --workspace --all-targets --offline -- -D warnings`: 경고 0건 통과
 
@@ -21,7 +21,7 @@
 
 * [x] **Phase 0: 무손실 백업 & 패리티 카탈로그 추출** (`v0.2.1-tauri-final` 동결, `i18n`/`icons`/`hooks.nsh` 이관, `docs/migration/tauri-v0.2.1-parity-catalog.md`)
 * [x] **Phase 1: 클린 컷오버 & 문서 전면 개편** (`src/`·`src-tauri/`·Node 설정 제거, `ts-rs` 제거, `AGENTS.md` 및 `docs/SPEC.md`·`docs/spec/01..05.md` 전면 개편, 경계 테스트 추가)
-* [ ] **Phase 2: 순수 UI-비의존 도메인 로직 `qterminal-core` 승격 (TDD)** (`layout`, `workspace`, `shortcuts`, `commands`, `explorer_ui`, `terminal_ui`, `preset_snapshot`)
+* [x] **Phase 2: 순수 UI-비의존 도메인 로직 `qterminal-core` 승격 (TDD)** (`commands`, `layout`[22 템플릿·Flat-Slot], `workspace`, `shortcuts`[ScanCode/IME/충돌], `explorer_ui`, `terminal_ui`, `preset::snapshot`)
 * [ ] **Phase 3: `qterminal-app` Slint 앱 셸 스파이크 & 플랫폼 브릿지** (`tokens.slint`, 프레임리스 타이틀바, Flat-Slot 분할 트리, `winit_bridge`, `Skia` vs `FemtoVG-WGPU` 실측 비교)
 * [ ] **Phase 4: 네이티브 터미널 엔진 (`qterminal-term-ui`) & 터미널 패널 통합** (`alacritty_terminal` + `cosmic-text`, OSC/TUI 타이틀, UAC, 영속 데몬/`↗ WT`, `SessionListPane`)
 * [ ] **Phase 5: 파일 탐색기 패널 & OS 통합** (`FileTable`/`FileGrid`, `icon_bridge`, Git 배지, 즐겨찾기 트리, 인라인 뷰어/마크다운, `CF_HDROP`/DnD)
@@ -32,8 +32,9 @@
 
 ## 3. 다음 착수 작업 (Next Concrete Actions)
 
-1. **Phase 2 착수**: `qterminal-core`에 순수 UI-비의존 도메인 모듈(`layout`, `workspace`, `shortcuts`, `commands`, `explorer_ui`, `terminal_ui`, `preset_snapshot`)과 단위 테스트 구축 (`git show v0.2.1-tauri-final:src/domain/...` 참조).
-2. `cargo test --workspace` 및 `cargo clippy --workspace --all-targets -- -D warnings` 통과 후 Phase 3(`qterminal-app` 스파이크)로 진입.
+1. **Phase 3 착수**: `crates/qterminal-app` 스캐폴드 생성(루트 `Cargo.toml`에 `qterminal-app` 및 `qterminal-infra` 추가, `slint` + `slint-build` 도입).
+2. `tokens.slint`(다크/라이트), 프레임리스 타이틀바(`titlebar.slint`), Flat-Slot 분할 워크스페이스(`split_workspace.slint`), `platform/winit_bridge.rs`(ScanCode/한글 IME/드래그) 및 `i18n.rs` 구현.
+3. `renderer-skia` vs `renderer-femtovg-wgpu` 빌드/기동/가독성 비교 후 렌더러 확정.
 
 ---
 
