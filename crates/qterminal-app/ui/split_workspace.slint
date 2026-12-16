@@ -28,6 +28,7 @@ export component SplitWorkspace inherits Rectangle {
     callback explorer-filter-changed(string, string);
     callback explorer-select(string, string);
     callback explorer-open(string, string);
+    callback explorer-context-menu(string, string, string);
     callback explorer-close-preview(string);
     callback update-split-ratio(string, float);
     callback reset-split-ratio(string);
@@ -69,6 +70,7 @@ export component SplitWorkspace inherits Rectangle {
         explorer-filter-changed(id, q) => { root.explorer-filter-changed(id, q); }
         explorer-select(id, p) => { root.explorer-select(id, p); }
         explorer-open(id, p) => { root.explorer-open(id, p); }
+        explorer-context-menu(id, p, n) => { root.explorer-context-menu(id, p, n); }
         explorer-close-preview(id) => { root.explorer-close-preview(id); }
     }
 

@@ -54,6 +54,7 @@ export component PaneFrame inherits Rectangle {
     callback explorer-filter-changed(string, string);
     callback explorer-select(string, string);
     callback explorer-open(string, string);
+    callback explorer-context-menu(string, string, string);
     callback explorer-close-preview(string);
 
     property <bool> editing-address: false;
@@ -300,6 +301,10 @@ export component PaneFrame inherits Rectangle {
                 open-entry(id, p) => {
                     root.focus-pane(id);
                     root.explorer-open(id, p);
+                }
+                context-menu(id, p, name) => {
+                    root.focus-pane(id);
+                    root.explorer-context-menu(id, p, name);
                 }
                 close-preview(id) => { root.explorer-close-preview(id); }
             }

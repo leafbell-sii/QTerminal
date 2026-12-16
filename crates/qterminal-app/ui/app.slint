@@ -3,6 +3,7 @@ import { FileEntryItem, PaneSlotItem, SplitterSlotItem, WorkspaceTabItem } from 
 import { Titlebar } from "titlebar.slint";
 import { SplitWorkspace } from "split_workspace.slint";
 import { CommandPaletteModal, PaletteEntryItem } from "command_palette.slint";
+import { ExplorerContextMenu, ExplorerPromptModal } from "explorer_modals.slint";
 import { SettingsModal, ShortcutRowItem } from "settings_modal.slint";
 
 export { Tokens, FileEntryItem, PaneSlotItem, SplitterSlotItem, WorkspaceTabItem, PaletteEntryItem, ShortcutRowItem }
@@ -31,6 +32,16 @@ export component AppWindow inherits Window {
     in-out property <bool> is-korean: true;
     in-out property <bool> show-hidden: false;
     in-out property <[ShortcutRowItem]> shortcut-rows;
+    in-out property <bool> ctx-menu-open: false;
+    in-out property <string> ctx-menu-pane-id: "";
+    in-out property <string> ctx-menu-path: "";
+    in-out property <string> ctx-menu-name: "";
+    in-out property <bool> prompt-open: false;
+    in-out property <string> prompt-title: "";
+    in-out property <string> prompt-pane-id: "";
+    in-out property <string> prompt-mode: "";
+    in-out property <string> prompt-target-path: "";
+    in-out property <string> prompt-value: "";
 
     callback drag-window();
     callback toggle-maximize();
@@ -71,6 +82,9 @@ export component AppWindow inherits Window {
     callback explorer-filter-changed(string, string);
     callback explorer-select(string, string);
     callback explorer-open(string, string);
+    callback explorer-context-menu(string, string, string);
+    callback explorer-context-action(string, string, string);
+    callback explorer-prompt-submit(string, string, string, string);
     callback explorer-close-preview(string);
     callback update-split-ratio(string, float);
     callback reset-split-ratio(string);
@@ -121,6 +135,7 @@ export component AppWindow inherits Window {
             explorer-filter-changed(id, q) => { root.explorer-filter-changed(id, q); }
             explorer-select(id, p) => { root.explorer-select(id, p); }
             explorer-open(id, p) => { root.explorer-open(id, p); }
+            explorer-context-menu(id, p, n) => { root.explorer-context-menu(id, p, n); }
             explorer-close-preview(id) => { root.explorer-close-preview(id); }
             update-split-ratio(id, r) => { root.update-split-ratio(id, r); }
             reset-split-ratio(id) => { root.reset-split-ratio(id); }
@@ -189,5 +204,29 @@ export component AppWindow inherits Window {
         set-korean(v) => { root.set-korean(v); }
         set-show-hidden(v) => { root.set-show-hidden(v); }
         close => { root.close-modals(); }
+    }
+
+    ExplorerContextMenu {
+        width: parent.width;
+        height: parent.height;
+        open: root.ctx-menu-open;
+        pane-id: root.ctx-menu-pane-id;
+        target-path: root.ctx-menu-path;
+        target-name: root.ctx-menu-name;
+        action(pid, act, path) => { root.explorer-context-action(pid, act, path); }
+        close => { root.ctx-menu-open = false; }
+    }
+
+    ExplorerPromptModal {
+        width: parent.width;
+        height: parent.height;
+        open: root.prompt-open;
+        title: root.prompt-title;
+        pane-id: root.prompt-pane-id;
+        mode: root.prompt-mode;
+        target-path: root.prompt-target-path;
+        value <=> root.prompt-value;
+        submit(pid, m, path, val) => { root.explorer-prompt-submit(pid, m, path, val); }
+        close => { root.prompt-open = false; }
     }
 }

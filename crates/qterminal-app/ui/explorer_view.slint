@@ -85,6 +85,7 @@ export component ExplorerView inherits Rectangle {
     callback filter-changed(string, string);
     callback select-entry(string, string);
     callback open-entry(string, string);
+    callback context-menu(string, string, string);
     callback close-preview(string);
 
     background: Tokens.bg-surface;
@@ -333,6 +334,12 @@ export component ExplorerView inherits Rectangle {
                 }
 
                 row-ta := TouchArea {
+                    pointer-event(ev) => {
+                        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                            root.select-entry(root.pane-id, item.path);
+                            root.context-menu(root.pane-id, item.path, item.name);
+                        }
+                    }
                     clicked => { root.select-entry(root.pane-id, item.path); }
                     double-clicked => { root.open-entry(root.pane-id, item.path); }
                 }

@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -15,7 +16,9 @@ pub enum WinitInputEvent {
         event: KeyEventLike,
         text: Option<String>,
     },
+    ImePreedit(String),
     ImeCommit(String),
+    DroppedFile(PathBuf),
     MaximizedChanged(bool),
 }
 
@@ -79,16 +82,28 @@ pub fn attach_winit_input_bridge<F>(
                 st.modifiers = mods.state();
                 EventResult::Propagate
             }
+            WindowEvent::DroppedFile(path) => {
+                let p = path.clone();
+                drop(st);
+                if on_input(WinitInputEvent::DroppedFile(p)) {
+                    return EventResult::PreventDefault;
+                }
+                EventResult::Propagate
+            }
             WindowEvent::Ime(ime) => {
                 match ime {
                     Ime::Preedit(text, _) => {
                         st.is_composing = !text.is_empty();
+                        let pre = text.clone();
+                        drop(st);
+                        let _ = on_input(WinitInputEvent::ImePreedit(pre));
                         EventResult::Propagate
                     }
                     Ime::Commit(text) => {
                         st.is_composing = false;
                         let committed = text.clone();
                         drop(st);
+                        let _ = on_input(WinitInputEvent::ImePreedit(String::new()));
                         if on_input(WinitInputEvent::ImeCommit(committed)) {
                             return EventResult::PreventDefault;
                         }
@@ -96,6 +111,8 @@ pub fn attach_winit_input_bridge<F>(
                     }
                     Ime::Disabled => {
                         st.is_composing = false;
+                        drop(st);
+                        let _ = on_input(WinitInputEvent::ImePreedit(String::new()));
                         EventResult::Propagate
                     }
                     Ime::Enabled => EventResult::Propagate,

@@ -289,6 +289,17 @@ impl TerminalPool {
         let _ = self.manager.sync_cd(session_id, target_dir, false);
     }
 
+    pub fn insert_dropped_paths(&mut self, session_id: &str, paths: &[String]) {
+        if paths.is_empty() {
+            return;
+        }
+        if let Ok(formatted) = self.manager.format_drop_paths(session_id, paths) {
+            if !formatted.escaped_text.is_empty() {
+                self.send_committed_text(session_id, &formatted.escaped_text);
+            }
+        }
+    }
+
     pub fn kill_session(&mut self, session_id: &str) {
         let _ = self.manager.kill(session_id);
         self.sessions.remove(session_id);

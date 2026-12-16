@@ -1,0 +1,233 @@
+import { LineEdit } from "std-widgets.slint";
+import { Tokens } from "tokens.slint";
+import { VectorIcon } from "icons.slint";
+
+component ContextMenuRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: 26px;
+    border-radius: Tokens.radius-sm;
+    background: ta.has-hover
+        ? (danger ? Tokens.status-danger : Tokens.bg-hover)
+        : transparent;
+
+    Text {
+        x: 10px;
+        width: parent.width - 20px;
+        height: parent.height;
+        text: label;
+        color: (ta.has-hover && danger) ? #ffffff : Tokens.text-primary;
+        font-family: Tokens.font-ui;
+        font-size: Tokens.font-size-sm;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ExplorerContextMenu inherits Rectangle {
+    in property <bool> open: false;
+    in property <string> pane-id: "";
+    in property <string> target-path: "";
+    in property <string> target-name: "";
+
+    callback action(string, string, string); // (pane-id, action-id, target-path)
+    callback close();
+
+    visible: open;
+    background: #00000022;
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    Rectangle {
+        width: 210px;
+        height: 254px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Tokens.bg-elevated;
+        border-width: 1px;
+        border-color: Tokens.border-default;
+        border-radius: Tokens.radius-md;
+        clip: true;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+
+            Text {
+                height: 20px;
+                text: root.target-name != "" ? root.target-name : "폴더 작업";
+                color: Tokens.text-muted;
+                font-family: Tokens.font-ui;
+                font-size: Tokens.font-size-xs;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Rectangle { height: 1px; background: Tokens.border-subtle; }
+
+            if root.target-path != "" : ContextMenuRow {
+                label: "열기";
+                clicked => { root.action(root.pane-id, "open", root.target-path); }
+            }
+            if root.target-path != "" : ContextMenuRow {
+                label: "복사 (Copy)";
+                clicked => { root.action(root.pane-id, "copy", root.target-path); }
+            }
+            if root.target-path != "" : ContextMenuRow {
+                label: "잘라내기 (Cut)";
+                clicked => { root.action(root.pane-id, "cut", root.target-path); }
+            }
+            ContextMenuRow {
+                label: "붙여넣기 (Paste)";
+                clicked => { root.action(root.pane-id, "paste", root.target-path); }
+            }
+            if root.target-path != "" : ContextMenuRow {
+                label: "이름 변경 (F2)";
+                clicked => { root.action(root.pane-id, "rename", root.target-path); }
+            }
+            ContextMenuRow {
+                label: "새 폴더...";
+                clicked => { root.action(root.pane-id, "new_folder", root.target-path); }
+            }
+            ContextMenuRow {
+                label: "새 파일...";
+                clicked => { root.action(root.pane-id, "new_file", root.target-path); }
+            }
+            ContextMenuRow {
+                label: "Windows 탐색기에서 보기";
+                clicked => { root.action(root.pane-id, "reveal", root.target-path); }
+            }
+            if root.target-path != "" : ContextMenuRow {
+                label: "삭제 (휴지통)";
+                danger: true;
+                clicked => { root.action(root.pane-id, "delete", root.target-path); }
+            }
+        }
+    }
+}
+
+export component ExplorerPromptModal inherits Rectangle {
+    in property <bool> open: false;
+    in property <string> title: "";
+    in property <string> pane-id: "";
+    in property <string> mode: ""; // "rename" | "new_folder" | "new_file"
+    in property <string> target-path: "";
+    in-out property <string> value: "";
+
+    callback submit(string, string, string, string); // (pane-id, mode, target-path, value)
+    callback close();
+
+    visible: open;
+    background: #00000088;
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    Rectangle {
+        width: 400px;
+        height: 144px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Tokens.bg-elevated;
+        border-width: 1px;
+        border-color: Tokens.border-default;
+        border-radius: Tokens.radius-md;
+        clip: true;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    text: root.title;
+                    color: Tokens.text-primary;
+                    font-family: Tokens.font-ui;
+                    font-size: 14px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 24px;
+                    height: 24px;
+                    border-radius: Tokens.radius-sm;
+                    background: x-ta.has-hover ? Tokens.status-danger : transparent;
+                    VectorIcon {
+                        icon-name: "close";
+                        icon-color: x-ta.has-hover ? #ffffff : Tokens.text-secondary;
+                        icon-size: 12px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    x-ta := TouchArea {
+                        clicked => { root.close(); }
+                    }
+                }
+            }
+
+            LineEdit {
+                text <=> root.value;
+                placeholder-text: "이름을 입력하세요...";
+                accepted(v) => { root.submit(root.pane-id, root.mode, root.target-path, v); }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+
+                Rectangle {
+                    width: 68px;
+                    height: 26px;
+                    border-radius: Tokens.radius-sm;
+                    background: cancel-ta.has-hover ? Tokens.bg-hover : Tokens.bg-surface;
+                    border-width: 1px;
+                    border-color: Tokens.border-subtle;
+                    Text {
+                        text: "취소";
+                        color: Tokens.text-secondary;
+                        font-family: Tokens.font-ui;
+                        font-size: Tokens.font-size-sm;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    cancel-ta := TouchArea {
+                        clicked => { root.close(); }
+                    }
+                }
+
+                Rectangle {
+                    width: 68px;
+                    height: 26px;
+                    border-radius: Tokens.radius-sm;
+                    background: ok-ta.has-hover ? Tokens.accent-hover : Tokens.accent-primary;
+                    Text {
+                        text: "확인";
+                        color: Tokens.text-inverse;
+                        font-family: Tokens.font-ui;
+                        font-size: Tokens.font-size-sm;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    ok-ta := TouchArea {
+                        clicked => { root.submit(root.pane-id, root.mode, root.target-path, root.value); }
+                    }
+                }
+            }
+        }
+    }
+}

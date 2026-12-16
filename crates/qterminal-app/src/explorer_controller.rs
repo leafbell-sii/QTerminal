@@ -74,6 +74,16 @@ impl ExplorerController {
         }
     }
 
+    pub(crate) fn service(&self) -> &ExplorerService {
+        &self.service
+    }
+
+    pub fn selected_path(&self, pane_id: &str) -> Option<String> {
+        self.panes
+            .get(pane_id)
+            .and_then(|c| c.selected_path.clone())
+    }
+
     pub fn drain_dirty_watches(&mut self) -> Vec<String> {
         match self.dirty_watches.lock() {
             Ok(mut q) if !q.is_empty() => std::mem::take(&mut *q),

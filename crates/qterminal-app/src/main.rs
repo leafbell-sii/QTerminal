@@ -4,6 +4,8 @@ mod dispatch;
 mod explorer_callbacks;
 mod explorer_controller;
 mod explorer_format;
+mod explorer_modal_callbacks;
+mod explorer_ops;
 mod i18n;
 mod icon_bridge;
 mod modal_callbacks;
@@ -26,6 +28,7 @@ use slint::{ComponentHandle, Timer, TimerMode};
 
 use crate::explorer_callbacks::{bind_explorer_callbacks, refresh_all};
 use crate::explorer_controller::ExplorerController;
+use crate::explorer_modal_callbacks::{bind_explorer_modal_callbacks, open_rename_prompt};
 use crate::modal_callbacks::bind_modal_callbacks;
 use crate::platform::fonts::resolve_installed_fonts;
 use crate::platform::window_state::WindowStateTracker;
@@ -117,6 +120,38 @@ fn main() -> Result<(), slint::PlatformError> {
                     }
                     false
                 }
+                WinitInputEvent::ImePreedit(_text) => false,
+                WinitInputEvent::DroppedFile(path) => {
+                    let path_str = path.to_string_lossy().into_owned();
+                    if let Some(sid) = c.borrow().focused_terminal_session_id() {
+                        p.borrow_mut().insert_dropped_paths(&sid, &[path_str]);
+                        return true;
+                    }
+                    let focused_id = c
+                        .borrow()
+                        .active_workspace()
+                        .map(|w| w.focused_pane_id.clone());
+                    if let Some(pane_id) = focused_id {
+                        let dest = c.borrow().pane_path(&pane_id);
+                        let show_hidden = c.borrow().show_hidden;
+                        if let Some(dest_dir) = dest {
+                            let msg = e.borrow_mut().copy_dropped_files(
+                                &pane_id,
+                                &dest_dir,
+                                &[path_str],
+                                show_hidden,
+                            );
+                            c.borrow_mut().status_text = match msg {
+                                Ok(s) | Err(s) => s,
+                            };
+                            if let Some(a) = weak.upgrade() {
+                                refresh_all(&a, &c, &p, &e);
+                            }
+                            return true;
+                        }
+                    }
+                    false
+                }
                 WinitInputEvent::ImeCommit(text) => {
                     if let Some(sid) = c.borrow().focused_terminal_session_id() {
                         p.borrow_mut().send_committed_text(&sid, &text);
@@ -125,6 +160,26 @@ fn main() -> Result<(), slint::PlatformError> {
                     false
                 }
                 WinitInputEvent::KeyDown { event, text } => {
+                    if event.code == "F2"
+                        && !event.ctrl_key
+                        && !event.alt_key
+                        && !event.shift_key
+                        && !event.is_composing
+                        && c.borrow().focused_terminal_session_id().is_none()
+                    {
+                        let focused = c
+                            .borrow()
+                            .active_workspace()
+                            .map(|w| w.focused_pane_id.clone());
+                        if let Some(pane_id) = focused {
+                            if let Some(sel) = e.borrow().selected_path(&pane_id) {
+                                if let Some(a) = weak.upgrade() {
+                                    open_rename_prompt(&a, &pane_id, &sel);
+                                    return true;
+                                }
+                            }
+                        }
+                    }
                     let handled = c.borrow_mut().handle_key_event(event.clone());
                     if handled {
                         let toggle_filter_pane = c.borrow_mut().take_pending_filter_toggle();
@@ -193,6 +248,7 @@ fn main() -> Result<(), slint::PlatformError> {
     bind_workspace_callbacks(&app, &ctrl, &pool, &explorer);
     bind_pane_callbacks(&app, &ctrl, &pool, &explorer);
     bind_explorer_callbacks(&app, &ctrl, &pool, &explorer);
+    bind_explorer_modal_callbacks(&app, &ctrl, &pool, &explorer);
     bind_modal_callbacks(&app, &ctrl, &pool, &explorer, &config_service);
 
     app.run()
