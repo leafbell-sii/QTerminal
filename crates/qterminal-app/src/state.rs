@@ -11,8 +11,7 @@ use qterminal_core::shortcuts::{
 };
 use qterminal_core::workspace::WorkspaceSession;
 use qterminal_protocol::{
-    AllConfigBundle, LocaleCode, PaneKindDto, PaneViewModeDto, SplitDirectionDto, ThemeMode,
-    UiDensity,
+    AllConfigBundle, PaneKindDto, PaneViewModeDto, SplitDirectionDto, ThemeMode, UiDensity,
 };
 
 use crate::i18n::I18nCatalog;
@@ -26,6 +25,11 @@ pub struct AppController {
     pub viewport_height: f64,
     pub dark_mode: bool,
     pub comfortable: bool,
+    pub show_hidden: bool,
+    pub palette_open: bool,
+    pub palette_query: String,
+    pub settings_open: bool,
+    pub settings: qterminal_protocol::AppSettings,
     pub status_text: String,
     next_ws_seq: usize,
     next_tab_seq: usize,
@@ -33,16 +37,17 @@ pub struct AppController {
 
 impl AppController {
     pub fn from_bundle(bundle: Option<&AllConfigBundle>, default_dir: String) -> Self {
-        let (locale, dark_mode, comfortable, keybindings) = match bundle {
+        let (settings, keybindings) = match bundle {
             Some(b) => (
-                b.settings.locale,
-                b.settings.theme == ThemeMode::Dark,
-                b.settings.ui_density == UiDensity::Comfortable,
+                b.settings.clone(),
                 apply_keybinding_overrides(&default_keybindings(), &b.keybindings.overrides),
             ),
-            None => (LocaleCode::Ko, true, false, default_keybindings()),
+            None => (qterminal_protocol::AppSettings::default(), default_keybindings()),
         };
-        let i18n = I18nCatalog::new(locale);
+        let dark_mode = settings.theme == ThemeMode::Dark;
+        let comfortable = settings.ui_density == UiDensity::Comfortable;
+        let show_hidden = settings.explorer.show_hidden_files;
+        let i18n = I18nCatalog::new(settings.locale);
         let ready_text = i18n.t("app.title").to_string();
         let mut ctrl = Self {
             workspaces: Vec::new(),
@@ -53,6 +58,11 @@ impl AppController {
             viewport_height: 844.0,
             dark_mode,
             comfortable,
+            show_hidden,
+            palette_open: false,
+            palette_query: String::new(),
+            settings_open: false,
+            settings,
             status_text: ready_text,
             next_ws_seq: 1,
             next_tab_seq: 1,
@@ -152,6 +162,10 @@ impl AppController {
 
     pub fn active_contexts(&self) -> HashSet<ShortcutContext> {
         let mut ctx = HashSet::from([ShortcutContext::Global]);
+        if self.palette_open || self.settings_open {
+            ctx.insert(ShortcutContext::Modal);
+            return ctx;
+        }
         if let Some(ws) = self.active_workspace() {
             if let Some(pane) = ws.panes.get(&ws.focused_pane_id) {
                 if let Some(tab) = pane

@@ -166,6 +166,15 @@ impl AppController {
             {
                 self.active_workspace_id = workspace_id;
             }
+            CommandInvocation::PresetOpenPalette => {
+                self.settings_open = false;
+                self.palette_open = !self.palette_open;
+                self.palette_query.clear();
+            }
+            CommandInvocation::ModalClose => {
+                self.palette_open = false;
+                self.settings_open = false;
+            }
             _ => {}
         }
     }

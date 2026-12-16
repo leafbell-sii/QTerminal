@@ -2,8 +2,10 @@ import { Tokens } from "tokens.slint";
 import { FileEntryItem, PaneSlotItem, SplitterSlotItem, WorkspaceTabItem } from "types.slint";
 import { Titlebar } from "titlebar.slint";
 import { SplitWorkspace } from "split_workspace.slint";
+import { CommandPaletteModal, PaletteEntryItem } from "command_palette.slint";
+import { SettingsModal, ShortcutRowItem } from "settings_modal.slint";
 
-export { Tokens, FileEntryItem, PaneSlotItem, SplitterSlotItem, WorkspaceTabItem }
+export { Tokens, FileEntryItem, PaneSlotItem, SplitterSlotItem, WorkspaceTabItem, PaletteEntryItem, ShortcutRowItem }
 
 export component AppWindow inherits Window {
     title: "QTerminal";
@@ -21,6 +23,12 @@ export component AppWindow inherits Window {
     in-out property <bool> is-maximized: false;
     in-out property <string> status-text: "Ready";
     in-out property <string> renderer-label: "";
+    in-out property <bool> palette-open: false;
+    in-out property <[PaletteEntryItem]> palette-items;
+    in-out property <bool> settings-open: false;
+    in-out property <bool> is-korean: true;
+    in-out property <bool> show-hidden: false;
+    in-out property <[ShortcutRowItem]> shortcut-rows;
 
     callback drag-window();
     callback toggle-maximize();
@@ -30,6 +38,15 @@ export component AppWindow inherits Window {
     callback new-workspace();
     callback apply-template(string);
     callback toggle-theme();
+    callback open-palette();
+    callback open-settings();
+    callback close-modals();
+    callback palette-query-changed(string);
+    callback palette-execute(string);
+    callback set-dark-mode(bool);
+    callback set-comfortable(bool);
+    callback set-korean(bool);
+    callback set-show-hidden(bool);
     callback viewport-resized(length, length);
     callback focus-pane(string);
     callback toggle-mode(string);
@@ -65,6 +82,8 @@ export component AppWindow inherits Window {
             new-workspace => { root.new-workspace(); }
             apply-template(t) => { root.apply-template(t); }
             toggle-theme => { root.toggle-theme(); }
+            open-palette => { root.open-palette(); }
+            open-settings => { root.open-settings(); }
         }
 
         workspace := SplitWorkspace {
@@ -127,5 +146,31 @@ export component AppWindow inherits Window {
                 }
             }
         }
+    }
+
+    CommandPaletteModal {
+        width: parent.width;
+        height: parent.height;
+        open: root.palette-open;
+        items: root.palette-items;
+        query-changed(q) => { root.palette-query-changed(q); }
+        execute-item(id) => { root.palette-execute(id); }
+        close => { root.close-modals(); }
+    }
+
+    SettingsModal {
+        width: parent.width;
+        height: parent.height;
+        open: root.settings-open;
+        dark-mode: Tokens.dark-mode;
+        comfortable: Tokens.comfortable;
+        is-korean: root.is-korean;
+        show-hidden: root.show-hidden;
+        shortcuts: root.shortcut-rows;
+        set-dark-mode(v) => { root.set-dark-mode(v); }
+        set-comfortable(v) => { root.set-comfortable(v); }
+        set-korean(v) => { root.set-korean(v); }
+        set-show-hidden(v) => { root.set-show-hidden(v); }
+        close => { root.close-modals(); }
     }
 }

@@ -1,9 +1,12 @@
 use qterminal_core::layout::LayoutTemplateId;
-use qterminal_protocol::{PaneViewModeDto, SplitDirectionDto};
+use qterminal_protocol::{LocaleCode, PaneViewModeDto, SplitDirectionDto};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::explorer_controller::ExplorerController;
-use crate::generated::{AppWindow, PaneSlotItem, SplitterSlotItem, Tokens, WorkspaceTabItem};
+use crate::generated::{
+    AppWindow, PaletteEntryItem, PaneSlotItem, ShortcutRowItem, SplitterSlotItem, Tokens,
+    WorkspaceTabItem,
+};
 use crate::state::AppController;
 use crate::terminal_pool::TerminalPool;
 
@@ -51,6 +54,25 @@ pub fn sync_ui(
     tokens.set_comfortable(ctrl.comfortable);
     app.set_status_text(SharedString::from(ctrl.status_text.as_str()));
     app.set_renderer_label(SharedString::from(active_renderer_label()));
+    app.set_palette_open(ctrl.palette_open);
+    app.set_settings_open(ctrl.settings_open);
+    app.set_is_korean(ctrl.settings.locale == LocaleCode::Ko);
+    app.set_show_hidden(ctrl.show_hidden);
+    if ctrl.palette_open {
+        app.set_palette_items(build_palette_items(&ctrl.palette_query));
+    }
+    if ctrl.settings_open {
+        let rows: Vec<ShortcutRowItem> = ctrl
+            .keybindings
+            .iter()
+            .map(|b| ShortcutRowItem {
+                id: SharedString::from(b.id.as_str()),
+                shortcut: SharedString::from(b.shortcut.as_str()),
+                context: SharedString::from(format!("{:?}", b.context)),
+            })
+            .collect();
+        app.set_shortcut_rows(ModelRc::new(VecModel::from(rows)));
+    }
 
     let ws_items: Vec<WorkspaceTabItem> = ctrl
         .workspaces
@@ -108,7 +130,7 @@ pub fn sync_ui(
                 .or_else(|| active_tab.map(|t| t.path.as_str()))
                 .unwrap_or(r"C:\");
             if !is_terminal && slot.visible {
-                explorer.ensure_loaded(&slot.pane_id, path, false);
+                explorer.ensure_loaded(&slot.pane_id, path, ctrl.show_hidden);
             }
             let entries = if !is_terminal && slot.visible {
                 explorer.build_entry_model(&slot.pane_id, ctrl.dark_mode)
@@ -162,4 +184,34 @@ pub fn sync_ui(
         })
         .collect();
     app.set_splitters(ModelRc::new(VecModel::from(splitter_items)));
+}
+
+fn build_palette_items(query: &str) -> ModelRc<PaletteEntryItem> {
+    let q = query.trim().to_lowercase();
+    let catalog: &[(&str, &str, &str, &str)] = &[
+        ("layout:quad_2x2", "레이아웃: 2×2 4분할", "Layout Template", ""),
+        ("layout:dual_horizontal", "레이아웃: 2열 좌우 분할", "Layout Template", ""),
+        ("layout:triple_columns", "레이아웃: 3열 분할", "Layout Template", ""),
+        ("layout:single", "레이아웃: 단일 패널", "Layout Template", ""),
+        ("cmd:toggle_mode", "패널 탐색기 ↔ 터미널 전환", "Command", "Ctrl+`"),
+        ("cmd:new_workspace", "새 워크스페이스 탭", "Command", "Ctrl+Shift+T"),
+        ("cmd:toggle_theme", "다크 / 라이트 테마 전환", "Appearance", ""),
+        ("cmd:open_settings", "설정 열기 (정보 / AboutSlint)", "Settings", ""),
+    ];
+    let items: Vec<PaletteEntryItem> = catalog
+        .iter()
+        .filter(|(id, title, sub, _)| {
+            q.is_empty()
+                || id.to_lowercase().contains(&q)
+                || title.to_lowercase().contains(&q)
+                || sub.to_lowercase().contains(&q)
+        })
+        .map(|(id, title, sub, sc)| PaletteEntryItem {
+            id: SharedString::from(*id),
+            title: SharedString::from(*title),
+            subtitle: SharedString::from(*sub),
+            shortcut: SharedString::from(*sc),
+        })
+        .collect();
+    ModelRc::new(VecModel::from(items))
 }

@@ -1,0 +1,99 @@
+import { ListView, LineEdit } from "std-widgets.slint";
+import { Tokens } from "tokens.slint";
+
+export struct PaletteEntryItem {
+    id: string,
+    title: string,
+    subtitle: string,
+    shortcut: string,
+}
+
+export component CommandPaletteModal inherits Rectangle {
+    in property <bool> open: false;
+    in property <[PaletteEntryItem]> items;
+    in-out property <string> query: "";
+
+    callback query-changed(string);
+    callback execute-item(string);
+    callback close();
+
+    visible: open;
+    background: #00000088;
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    Rectangle {
+        width: 520px;
+        height: 360px;
+        x: (parent.width - self.width) / 2;
+        y: 64px;
+        background: Tokens.bg-elevated;
+        border-width: 1px;
+        border-color: Tokens.border-default;
+        border-radius: Tokens.radius-md;
+        clip: true;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                LineEdit {
+                    horizontal-stretch: 1;
+                    placeholder-text: "커맨드 또는 프리셋 검색... (Esc 닫기)";
+                    text <=> root.query;
+                    edited(t) => { root.query-changed(t); }
+                }
+            }
+
+            ListView {
+                vertical-stretch: 1;
+
+                for item in root.items : Rectangle {
+                    height: 36px;
+                    border-radius: Tokens.radius-sm;
+                    background: ta.has-hover ? Tokens.bg-hover : transparent;
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        alignment: space-between;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Text {
+                                text: item.title;
+                                color: Tokens.text-primary;
+                                font-family: Tokens.font-ui;
+                                font-size: Tokens.font-size-ui;
+                            }
+                            if item.subtitle != "" : Text {
+                                text: item.subtitle;
+                                color: Tokens.text-muted;
+                                font-family: Tokens.font-ui;
+                                font-size: Tokens.font-size-xs;
+                            }
+                        }
+
+                        if item.shortcut != "" : Text {
+                            text: item.shortcut;
+                            color: Tokens.accent-primary;
+                            font-family: Tokens.font-mono;
+                            font-size: Tokens.font-size-xs;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    ta := TouchArea {
+                        clicked => { root.execute-item(item.id); }
+                    }
+                }
+            }
+        }
+    }
+}

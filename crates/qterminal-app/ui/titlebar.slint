@@ -43,6 +43,8 @@ export component Titlebar inherits Rectangle {
     callback new-workspace();
     callback apply-template(string);
     callback toggle-theme();
+    callback open-palette();
+    callback open-settings();
 
     height: Tokens.titlebar-height;
     background: Tokens.bg-app;
@@ -176,6 +178,18 @@ export component Titlebar inherits Rectangle {
                 label: Tokens.dark-mode ? "☀" : "☾";
                 min-w: 28px;
                 clicked => { root.toggle-theme(); }
+            }
+            TitlebarButton {
+                y: (parent.height - self.height) / 2;
+                label: "⌘";
+                min-w: 28px;
+                clicked => { root.open-palette(); }
+            }
+            TitlebarButton {
+                y: (parent.height - self.height) / 2;
+                label: "⚙";
+                min-w: 28px;
+                clicked => { root.open-settings(); }
             }
 
             Rectangle { width: 6px; }

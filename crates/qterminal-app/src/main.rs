@@ -5,6 +5,7 @@ mod explorer_callbacks;
 mod explorer_controller;
 mod explorer_format;
 mod i18n;
+mod modal_callbacks;
 mod platform;
 mod state;
 mod terminal_pool;
@@ -24,6 +25,7 @@ use slint::{ComponentHandle, Timer, TimerMode};
 
 use crate::explorer_callbacks::{bind_explorer_callbacks, refresh_all};
 use crate::explorer_controller::ExplorerController;
+use crate::modal_callbacks::bind_modal_callbacks;
 use crate::platform::winit_bridge::{self, WinitInputEvent};
 use crate::state::AppController;
 use crate::terminal_pool::TerminalPool;
@@ -38,7 +40,7 @@ use generated::AppWindow;
 
 fn main() -> Result<(), slint::PlatformError> {
     let storage = Arc::new(JsonStorageAdapter::resolve_default());
-    let config_service = ConfigService::new(storage);
+    let config_service = Arc::new(ConfigService::new(storage));
     let bundle = config_service.load_all().ok();
 
     let data_dir = bundle
@@ -168,6 +170,7 @@ fn main() -> Result<(), slint::PlatformError> {
     bind_workspace_callbacks(&app, &ctrl, &pool, &explorer);
     bind_pane_callbacks(&app, &ctrl, &pool, &explorer);
     bind_explorer_callbacks(&app, &ctrl, &pool, &explorer);
+    bind_modal_callbacks(&app, &ctrl, &pool, &explorer, &config_service);
 
     app.run()
 }
