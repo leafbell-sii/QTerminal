@@ -26,11 +26,12 @@
 
 ## 본문
 
-### v0.3.0 Pure Rust + Slint 앱 가동 복구 및 v0.2.1 기능 패리티 (Stage 1 완료, 실기 확인 및 Stage 2~3 대기)
+### v0.3.0 Pure Rust + Slint 앱 가동 복구 및 v0.2.1 기능 패리티 (Stage 1~2 완료, Stage 3 대기)
 - date: 2026-12-16, -
-- content: v0.3.0 초기 스켈레톤의 가동 불능 결함(Stage 1 완료) 및 v0.2.1 대비 미연결 UI 기능(Stage 2~3 예정).
-	1. [완료 — Stage 1] 가용 Windows 폰트 자동 해석(`Malgun Gothic` + `Cascadia Mono`/`Consolas`), SVG/Path 벡터 아이콘 교체, `space-between` 겹침 제거, 증분 ViewModel 갱신, 타이틀바 전체 드래그·더블클릭 최대화·`resize-border-width: 6px`·`window-state.json` 복원·`.ico` 임베딩, 터미널 DSR(`Event::PtyWrite`) 응답·HiDPI 래스터라이징·`swash` 포맷 분기·커서 반전·쉘 자동 폴백, 탐색기 `show_hidden` 수정.
-	2. [대기 — Stage 2~3] 사용자 Stage 1 실기 검증 후 탐색기(OS 아이콘/주소창/컬럼 정렬/우클릭 메뉴/DnD), 터미널(선택 복붙/IME Preedit/쉘 메뉴/UAC/영속 데몬/브로드캐스트), 패널 멀티탭, 프리셋/설정 6탭/i18n 바인딩 순차 구현.
-- goal: Stage 1 실기 정상 가동 확인 후 Stage 2~3을 거쳐 v0.2.1 기능 패리티를 달성한다.
-	1. Stage 1 실기 확인: 글자 깨짐·겹침 0건, 창 이동/리사이즈/복원 정상, 4분할 탐색기 + 인라인 터미널 정상 동작.
-	2. Stage 2~3 완료: `tauri-v0.2.1-parity-catalog.md` 핵심 항목 구현 및 Exit Gate 통과.
+- content: v0.3.0 초기 스켈레톤의 가동 불능 결함(Stage 1 완료) 및 핵심 일상 기능(Stage 2 완료) 구현 후, 나머지 고급 패리티(Stage 3) 진행 예정.
+	1. [완료 — Stage 1] 가용 Windows 폰트 자동 해석, SVG/Path 벡터 아이콘 교체, `space-between` 겹침 제거, 증분 ViewModel 갱신, 타이틀바 드래그·더블클릭 최대화·`resize-border-width`·`window-state.json` 복원·`.ico` 임베딩, 터미널 DSR 응답·HiDPI·커서 반전·쉘 폴백.
+	2. [완료 — Stage 2] 탐색기 OS 아이콘(`icon_bridge`), 주소창 직접 입력·히스토리·컬럼 정렬·인라인 필터(`Ctrl+Alt+F`)·우클릭 컨텍스트 메뉴·`F2` 이름변경/생성 모달·인바운드 파일 드롭; 터미널 마우스 선택/클립보드 복붙·IME Preedit 오버레이·역방향 CWD 동기화·동기화 잠금·쉘/UAC 메뉴(`Ctrl+Shift+S`)·브로드캐스트 배너(`Ctrl+Shift+B`)·백그라운드 터미널 관리(`Ctrl+Shift+M`); 패널 멀티탭(`Ctrl+T`/`Ctrl+Shift+W`/`Ctrl+Tab`), 워크스페이스 닫기/순환, `session.json` 저장·복원.
+	3. [대기 — Stage 3] 드라이브/즐겨찾기 팝오버, 썸네일 격자, 인라인 뷰어 편집·이미지 프리뷰, `SessionListPane`, 프리셋 에디터/신뢰 확인 모달, 설정 6탭 완성, 동적 i18n 바인딩, NFR 계측.
+- goal: Stage 2 실기 확인 후 Stage 3을 완료하여 `tauri-v0.2.1-parity-catalog.md` 패리티를 달성한다.
+	1. Stage 2 실기 확인: 탐색기·터미널·멀티탭·세션 복원 정상 동작.
+	2. Stage 3 완료: 고급 기능·i18n·NFR 계측 및 최종 Exit Gate 통과.

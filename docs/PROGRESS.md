@@ -7,11 +7,11 @@
 
 ## 1. 현재 상태 (Current Status)
 
-* **현재 단계**: **v0.3.0 Stage 0~1 복구 완료 (셋업 경로/폴더 단일화 + UI/창/터미널 정상화 재패키징 완료)**
-* **버전**: `0.3.0` (`dist-release\0.3.0v` 덮어쓰기 갱신 완료; 구 Tauri/WebView2 `v0.2.1`은 `v0.2.1-tauri-final` 보존)
+* **현재 단계**: **v0.3.0 Stage 2 완료 (핵심 일상 기능 패리티 구현 · 릴리즈 재패키징 완료)**
+* **버전**: `0.3.0` (`dist-release\0.3.0v` 덮어쓰기 갱신; 구 Tauri/WebView2 `v0.2.1`은 `v0.2.1-tauri-final` 보존)
 * **기준 커밋**: `8d63fdd` (`chore: freeze Tauri/WebView2 v0.2.1 before Slint refactor`)
 * **최종 Exit Gate**: 통과 (2026-12-16)
-  * `cargo test --workspace --offline --exclude qterminal-infra`: **129 passed** (`qterminal-core` 102, `qterminal-protocol` 15, `qterminal-term-ui` 6 [DSR·HiDPI 추가], `qterminal-pty-daemon` 3, `qterminal-elevated-helper` 2, `qterminal-app` 1)
+  * `cargo test --workspace --offline --exclude qterminal-infra`: **132 passed** (`qterminal-core` 102, `qterminal-protocol` 15, `qterminal-term-ui` 7, `qterminal-pty-daemon` 3, `qterminal-elevated-helper` 2, `qterminal-app` 3 [`icon_bridge`·`session_persistence`·`i18n`])
   * `cargo clippy --workspace --all-targets --offline -- -D warnings`: **7개 크레이트 전체 경고 0건**
   * `cargo build --release --workspace --offline` + `scripts/package-release.ps1 -SkipBuild`: 성공 (`dist-release\0.3.0v\QTerminal-0.3.0-windows-x64-portable.zip` **11.62 MB**, `QTerminal_0.3.0_x64-setup.exe` **8.30 MB**, 설치 경로 `$LOCALAPPDATA\QTerminal`)
 
@@ -32,8 +32,8 @@
 
 ## 3. 다음 착수 작업 (Next Concrete Actions)
 
-1. 사용자 Stage 0~1 실기 확인 (`dist-release\0.3.0v\QTerminal_0.3.0_x64-setup.exe` 또는 `target\release\qterminal.exe`): `$LOCALAPPDATA\QTerminal` 설치 경로, 한글/아이콘 가독성, 타이틀바 드래그·더블클릭 최대화·테두리 리사이즈·창 위치 복원, 4분할 탐색기 + ``Ctrl + ` `` 터미널 동작 확인.
-2. 실기 피드백 반영 후 **Stage 2 (P1 — 탐색기 OS 아이콘·주소창·우클릭·DnD, 터미널 선택 복붙·IME Preedit·쉘 메뉴/UAC·영속 데몬·브로드캐스트, 패널 멀티탭·`session.json`)** 착수.
+1. 사용자 Stage 2 실기 확인 (`dist-release\0.3.0v\QTerminal_0.3.0_x64-setup.exe`): 탐색기 OS 아이콘·주소창 입력·정렬/필터·우클릭/`F2`·드롭, 터미널 선택 복붙·IME Preedit·역방향 CWD·쉘/UAC 메뉴·브로드캐스트·백그라운드 세션, 패널 멀티탭·`session.json` 복원 확인.
+2. 실기 피드백 반영 후 **Stage 3 (P2 — 드라이브/즐겨찾기/썸네일 격자/인라인 뷰어 편집·이미지, `SessionListPane`, 프리셋 에디터, 설정 6탭, 동적 i18n, NFR 계측)** 착수.
 
 ---
 
