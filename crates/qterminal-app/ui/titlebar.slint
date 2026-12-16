@@ -50,6 +50,7 @@ export component Titlebar inherits Rectangle {
     callback minimize-window();
     callback close-window();
     callback select-workspace(string);
+    callback close-workspace(string);
     callback new-workspace();
     callback apply-template(string);
     callback toggle-theme();
@@ -132,8 +133,10 @@ export component Titlebar inherits Rectangle {
 
                 HorizontalLayout {
                     padding-left: 8px;
-                    padding-right: 8px;
+                    padding-right: 4px;
+                    spacing: 4px;
                     Text {
+                        horizontal-stretch: 1;
                         min-width: 0px;
                         text: ws.name;
                         color: ws.active ? Tokens.text-primary : Tokens.text-secondary;
@@ -141,6 +144,23 @@ export component Titlebar inherits Rectangle {
                         font-size: Tokens.font-size-sm;
                         vertical-alignment: center;
                         overflow: elide;
+                    }
+                    if root.workspaces.length > 1 : Rectangle {
+                        width: 16px;
+                        height: 16px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Tokens.radius-sm;
+                        background: wsc-ta.has-hover ? Tokens.status-danger : transparent;
+                        VectorIcon {
+                            icon-name: "close";
+                            icon-color: wsc-ta.has-hover ? #ffffff : Tokens.text-muted;
+                            icon-size: 10px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        wsc-ta := TouchArea {
+                            clicked => { root.close-workspace(ws.id); }
+                        }
                     }
                 }
 

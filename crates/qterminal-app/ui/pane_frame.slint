@@ -34,6 +34,9 @@ export component PaneFrame inherits Rectangle {
     in property <PaneSlotItem> slot;
 
     callback focus-pane(string);
+    callback select-tab(string, string);
+    callback new-tab(string);
+    callback close-tab(string, string);
     callback toggle-mode(string);
     callback toggle-zoom(string);
     callback split-pane(string, bool);
@@ -99,16 +102,73 @@ export component PaneFrame inherits Rectangle {
                     vertical-alignment: center;
                 }
 
-                Text {
+                HorizontalLayout {
                     horizontal-stretch: 1;
-                    min-width: 0px;
-                    text: slot.tab-label;
-                    color: Tokens.text-primary;
-                    font-family: Tokens.font-ui;
-                    font-size: Tokens.font-size-sm;
-                    font-weight: slot.focused ? 600 : 400;
-                    vertical-alignment: center;
-                    overflow: elide;
+                    spacing: 3px;
+                    alignment: start;
+
+                    for tab in slot.tabs : Rectangle {
+                        height: 20px;
+                        y: (parent.height - self.height) / 2;
+                        min-width: 48px;
+                        max-width: 150px;
+                        border-radius: Tokens.radius-sm;
+                        background: tab.active ? Tokens.bg-surface : (tab-ta.has-hover ? Tokens.bg-hover : transparent);
+                        border-width: tab.active ? 1px : 0px;
+                        border-color: Tokens.border-subtle;
+
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 4px;
+                            spacing: 4px;
+
+                            Text {
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                                text: tab.label;
+                                color: tab.active ? Tokens.text-primary : Tokens.text-secondary;
+                                font-family: Tokens.font-ui;
+                                font-size: Tokens.font-size-xs;
+                                font-weight: (tab.active && slot.focused) ? 600 : 400;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            if slot.tabs.length > 1 : Rectangle {
+                                width: 14px;
+                                height: 14px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: Tokens.radius-sm;
+                                background: tc-ta.has-hover ? Tokens.status-danger : transparent;
+                                VectorIcon {
+                                    icon-name: "close";
+                                    icon-color: tc-ta.has-hover ? #ffffff : Tokens.text-muted;
+                                    icon-size: 9px;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                                tc-ta := TouchArea {
+                                    clicked => { root.close-tab(slot.pane-id, tab.id); }
+                                }
+                            }
+                        }
+
+                        tab-ta := TouchArea {
+                            clicked => {
+                                root.focus-pane(slot.pane-id);
+                                root.select-tab(slot.pane-id, tab.id);
+                            }
+                        }
+                    }
+
+                    PaneIconButton {
+                        y: (parent.height - self.height) / 2;
+                        icon-name: "plus";
+                        clicked => {
+                            root.focus-pane(slot.pane-id);
+                            root.new-tab(slot.pane-id);
+                        }
+                    }
                 }
 
                 HorizontalLayout {

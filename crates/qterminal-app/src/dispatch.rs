@@ -1,4 +1,4 @@
-use qterminal_core::commands::CommandInvocation;
+use qterminal_core::commands::{CommandInvocation, CycleDirection};
 use qterminal_core::layout::{
     collect_pane_ids, create_layout_from_template, find_fallback_focus_pane_id,
     find_neighbor_in_direction, get_pane_at_index, infer_template_from_layout,
@@ -165,6 +165,66 @@ impl AppController {
                 if self.workspaces.iter().any(|w| w.id == workspace_id) =>
             {
                 self.active_workspace_id = workspace_id;
+            }
+            CommandInvocation::WorkspaceClose { workspace_id } => {
+                let target = workspace_id.unwrap_or_else(|| self.active_workspace_id.clone());
+                let _ = self.close_workspace(&target);
+            }
+            CommandInvocation::WorkspaceCycle { direction } => {
+                if self.workspaces.len() > 1 {
+                    let cur = self
+                        .workspaces
+                        .iter()
+                        .position(|w| w.id == self.active_workspace_id)
+                        .unwrap_or(0);
+                    let len = self.workspaces.len() as isize;
+                    let delta = match direction {
+                        CycleDirection::Next => 1,
+                        CycleDirection::Prev => -1,
+                    };
+                    let next = (cur as isize + delta).rem_euclid(len) as usize;
+                    self.active_workspace_id = self.workspaces[next].id.clone();
+                }
+            }
+            CommandInvocation::WorkspaceFocusIndex { index } => {
+                if let Some(ws) = self.workspaces.get(index) {
+                    self.active_workspace_id = ws.id.clone();
+                }
+            }
+            CommandInvocation::TabNew { pane_id, .. } => {
+                let target = pane_id.or_else(|| {
+                    self.active_workspace().map(|w| w.focused_pane_id.clone())
+                });
+                if let Some(pid) = target {
+                    self.add_pane_tab(&pid);
+                }
+            }
+            CommandInvocation::TabClose { pane_id, tab_id } => {
+                let target_pane = pane_id.or_else(|| {
+                    self.active_workspace().map(|w| w.focused_pane_id.clone())
+                });
+                if let Some(pid) = target_pane {
+                    let tid = tab_id.or_else(|| {
+                        self.active_workspace()
+                            .and_then(|w| w.panes.get(&pid))
+                            .map(|p| p.active_tab_id.clone())
+                    });
+                    if let Some(tid) = tid {
+                        let _ = self.close_pane_tab(&pid, &tid);
+                    }
+                }
+            }
+            CommandInvocation::TabCycle { pane_id, direction } => {
+                let target = pane_id.or_else(|| {
+                    self.active_workspace().map(|w| w.focused_pane_id.clone())
+                });
+                let delta = match direction {
+                    CycleDirection::Next => 1,
+                    CycleDirection::Prev => -1,
+                };
+                if let Some(pid) = target {
+                    self.cycle_pane_tab(&pid, delta);
+                }
             }
             CommandInvocation::PresetOpenPalette => {
                 self.settings_open = false;

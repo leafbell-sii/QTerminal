@@ -1,11 +1,11 @@
-use qterminal_core::layout::LayoutTemplateId;
+use qterminal_core::layout::{resolve_pane_tab_label, LayoutTemplateId};
 use qterminal_protocol::{LocaleCode, PaneViewModeDto, SplitDirectionDto};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::explorer_controller::ExplorerController;
 use crate::generated::{
-    AppWindow, PaletteEntryItem, PaneSlotItem, ShortcutRowItem, SplitterSlotItem, Tokens,
-    WorkspaceTabItem,
+    AppWindow, PaletteEntryItem, PaneSlotItem, PaneTabItem, ShortcutRowItem, SplitterSlotItem,
+    Tokens, WorkspaceTabItem,
 };
 use crate::state::AppController;
 use crate::terminal_pool::TerminalPool;
@@ -149,6 +149,33 @@ pub fn sync_ui(
             let label = pane
                 .map(|p| ctrl.pane_tab_label_with_title(p, live_title.as_deref()))
                 .unwrap_or_else(|| slot.pane_id.clone());
+            let tabs_model = if let Some(p) = pane {
+                let tab_items: Vec<PaneTabItem> = p
+                    .tabs
+                    .iter()
+                    .map(|t| {
+                        let t_title = t
+                            .terminal_session_id
+                            .as_deref()
+                            .and_then(|sid| pool.session_title(sid));
+                        let t_label = resolve_pane_tab_label(
+                            t.active_view,
+                            &t.path,
+                            t.custom_title.as_deref(),
+                            t_title,
+                        );
+                        PaneTabItem {
+                            id: SharedString::from(t.id.as_str()),
+                            label: SharedString::from(t_label),
+                            active: t.id == p.active_tab_id,
+                            is_terminal: t.active_view == PaneViewModeDto::Terminal,
+                        }
+                    })
+                    .collect();
+                ModelRc::new(VecModel::from(tab_items))
+            } else {
+                ModelRc::new(VecModel::default())
+            };
 
             PaneSlotItem {
                 pane_id: SharedString::from(slot.pane_id.as_str()),
@@ -167,6 +194,7 @@ pub fn sync_ui(
                 git_branch: SharedString::from(git_branch),
                 preview_title: SharedString::from(preview_title),
                 preview_body: SharedString::from(preview_body),
+                tabs: tabs_model,
                 tab_label: SharedString::from(label),
                 path: SharedString::from(path),
                 can_go_back,

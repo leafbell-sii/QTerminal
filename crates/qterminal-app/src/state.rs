@@ -15,6 +15,7 @@ use qterminal_protocol::{
 };
 
 use crate::i18n::I18nCatalog;
+use crate::session_persistence::restore_workspaces_from_session;
 
 pub struct AppController {
     pub workspaces: Vec<WorkspaceSession>,
@@ -87,14 +88,127 @@ impl AppController {
             next_ws_seq: 1,
             next_tab_seq: 1,
         };
-        let ws = ctrl.build_workspace(
-            "세션 1".to_string(),
-            LayoutTemplateId::Quad2x2,
-            &default_dir,
-        );
-        ctrl.active_workspace_id = ws.id.clone();
-        ctrl.workspaces.push(ws);
+        if let Some((restored_ws, active_id)) = bundle
+            .and_then(|b| b.session.as_ref())
+            .and_then(|s| restore_workspaces_from_session(s, &default_dir, &ctrl.default_shell_profile_id))
+        {
+            ctrl.next_ws_seq = restored_ws.len() + 1;
+            ctrl.next_tab_seq = restored_ws
+                .iter()
+                .flat_map(|w| w.panes.values())
+                .map(|p| p.tabs.len())
+                .sum::<usize>()
+                + 1;
+            ctrl.workspaces = restored_ws;
+            ctrl.active_workspace_id = active_id;
+        } else {
+            let ws = ctrl.build_workspace(
+                "세션 1".to_string(),
+                LayoutTemplateId::Quad2x2,
+                &default_dir,
+            );
+            ctrl.active_workspace_id = ws.id.clone();
+            ctrl.workspaces.push(ws);
+        }
         ctrl
+    }
+
+    pub(crate) fn make_tab(&mut self, path: &str) -> PaneTab {
+        let tab_id = format!("tab-{}", self.next_tab_seq);
+        self.next_tab_seq += 1;
+        PaneTab {
+            id: tab_id,
+            active_view: PaneViewModeDto::Explorer,
+            path: path.to_string(),
+            history: vec![path.to_string()],
+            history_index: 0,
+            terminal_session_id: None,
+            shell_profile_id: self.default_shell_profile_id.clone(),
+            elevated: false,
+            sync_locked: false,
+            keep_alive_on_switch: true,
+            pending_sync_path: None,
+            startup_command: None,
+            startup_command_wait_for_prompt: true,
+            custom_title: None,
+        }
+    }
+
+    pub fn select_pane_tab(&mut self, pane_id: &str, tab_id: &str) {
+        if let Some(ws) = self.active_workspace_mut() {
+            if let Some(pane) = ws.panes.get_mut(pane_id) {
+                if pane.tabs.iter().any(|t| t.id == tab_id) {
+                    pane.active_tab_id = tab_id.to_string();
+                }
+            }
+        }
+    }
+
+    pub fn add_pane_tab(&mut self, pane_id: &str) {
+        let inherited_path = self
+            .pane_path(pane_id)
+            .unwrap_or_else(|| r"C:\".to_string());
+        let tab = self.make_tab(&inherited_path);
+        let new_id = tab.id.clone();
+        if let Some(ws) = self.active_workspace_mut() {
+            if let Some(pane) = ws.panes.get_mut(pane_id) {
+                pane.tabs.push(tab);
+                pane.active_tab_id = new_id;
+            }
+        }
+    }
+
+    pub fn close_pane_tab(&mut self, pane_id: &str, tab_id: &str) -> Option<String> {
+        let ws = self.active_workspace_mut()?;
+        let pane = ws.panes.get_mut(pane_id)?;
+        if pane.tabs.len() <= 1 {
+            return None;
+        }
+        let pos = pane.tabs.iter().position(|t| t.id == tab_id)?;
+        let removed = pane.tabs.remove(pos);
+        if pane.active_tab_id == tab_id {
+            let next_idx = pos.min(pane.tabs.len().saturating_sub(1));
+            pane.active_tab_id = pane.tabs[next_idx].id.clone();
+        }
+        removed.terminal_session_id
+    }
+
+    pub fn cycle_pane_tab(&mut self, pane_id: &str, delta: isize) {
+        if let Some(ws) = self.active_workspace_mut() {
+            if let Some(pane) = ws.panes.get_mut(pane_id) {
+                if pane.tabs.len() <= 1 {
+                    return;
+                }
+                let cur = pane
+                    .tabs
+                    .iter()
+                    .position(|t| t.id == pane.active_tab_id)
+                    .unwrap_or(0);
+                let len = pane.tabs.len() as isize;
+                let next = (cur as isize + delta).rem_euclid(len) as usize;
+                pane.active_tab_id = pane.tabs[next].id.clone();
+            }
+        }
+    }
+
+    pub fn close_workspace(&mut self, workspace_id: &str) -> Vec<String> {
+        if self.workspaces.len() <= 1 {
+            return Vec::new();
+        }
+        let Some(pos) = self.workspaces.iter().position(|w| w.id == workspace_id) else {
+            return Vec::new();
+        };
+        let removed = self.workspaces.remove(pos);
+        if self.active_workspace_id == workspace_id {
+            let next_idx = pos.min(self.workspaces.len().saturating_sub(1));
+            self.active_workspace_id = self.workspaces[next_idx].id.clone();
+        }
+        removed
+            .panes
+            .values()
+            .flat_map(|p| p.tabs.iter())
+            .filter_map(|t| t.terminal_session_id.clone())
+            .collect()
     }
 
     pub(crate) fn make_pane(&mut self, pane_id: String, path: &str) -> PaneState {

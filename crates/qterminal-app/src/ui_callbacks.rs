@@ -2,6 +2,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use qterminal_core::commands::CommandInvocation;
+use qterminal_core::ConfigService;
 use qterminal_infra::WinClipboardAdapter;
 use slint::ComponentHandle;
 
@@ -9,10 +10,16 @@ use crate::explorer_callbacks::{refresh_all, SharedCtrl, SharedExplorer, SharedP
 use crate::generated::AppWindow;
 use crate::platform::window_state::WindowStateTracker;
 use crate::platform::winit_bridge;
+use crate::session_persistence::export_session_state;
 use crate::state::AppController;
 use crate::viewmodel::parse_template;
 
-pub fn bind_window_callbacks(app: &AppWindow, tracker: Arc<WindowStateTracker>) {
+pub fn bind_window_callbacks(
+    app: &AppWindow,
+    tracker: Arc<WindowStateTracker>,
+    ctrl: &SharedCtrl,
+    config_service: &Arc<ConfigService>,
+) {
     let weak = app.as_weak();
     app.on_drag_window(move || {
         if let Some(a) = weak.upgrade() {
@@ -32,8 +39,13 @@ pub fn bind_window_callbacks(app: &AppWindow, tracker: Arc<WindowStateTracker>) 
             winit_bridge::minimize_window(a.window());
         }
     });
-    let weak = app.as_weak();
+    let (weak, c, cfg) = (app.as_weak(), Rc::clone(ctrl), Arc::clone(config_service));
     app.on_close_window(move || {
+        let session = {
+            let st = c.borrow();
+            export_session_state(&st.workspaces, &st.active_workspace_id)
+        };
+        let _ = cfg.save_session(session);
         if let Some(a) = weak.upgrade() {
             winit_bridge::flush_window_state(a.window(), &tracker);
             let _ = a.hide();
@@ -73,6 +85,21 @@ pub fn bind_workspace_callbacks(
         c.borrow_mut().dispatch(CommandInvocation::WorkspaceSelect {
             workspace_id: id.to_string(),
         });
+        if let Some(a) = weak.upgrade() {
+            refresh_all(&a, &c, &p, &e);
+        }
+    });
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
+    app.on_close_workspace(move |id| {
+        let sids = c.borrow_mut().close_workspace(id.as_str());
+        for sid in sids {
+            p.borrow_mut().kill_session(&sid);
+        }
         if let Some(a) = weak.upgrade() {
             refresh_all(&a, &c, &p, &e);
         }
@@ -139,6 +166,48 @@ pub fn bind_pane_callbacks(
     app.on_focus_pane(move |id| {
         if let Some(ws) = c.borrow_mut().active_workspace_mut() {
             ws.focused_pane_id = id.to_string();
+        }
+        if let Some(a) = weak.upgrade() {
+            refresh_all(&a, &c, &p, &e);
+        }
+    });
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
+    app.on_select_tab(move |pane_id, tab_id| {
+        c.borrow_mut()
+            .select_pane_tab(pane_id.as_str(), tab_id.as_str());
+        if let Some(a) = weak.upgrade() {
+            refresh_all(&a, &c, &p, &e);
+        }
+    });
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
+    app.on_new_tab(move |pane_id| {
+        c.borrow_mut().add_pane_tab(pane_id.as_str());
+        if let Some(a) = weak.upgrade() {
+            refresh_all(&a, &c, &p, &e);
+        }
+    });
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
+    app.on_close_tab(move |pane_id, tab_id| {
+        if let Some(sid) = c
+            .borrow_mut()
+            .close_pane_tab(pane_id.as_str(), tab_id.as_str())
+        {
+            p.borrow_mut().kill_session(&sid);
         }
         if let Some(a) = weak.upgrade() {
             refresh_all(&a, &c, &p, &e);

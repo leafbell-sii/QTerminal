@@ -4,6 +4,13 @@ export struct WorkspaceTabItem {
     active: bool,
 }
 
+export struct PaneTabItem {
+    id: string,
+    label: string,
+    active: bool,
+    is-terminal: bool,
+}
+
 export struct FileEntryItem {
     name: string,
     path: string,
@@ -36,6 +43,7 @@ export struct PaneSlotItem {
     git-branch: string,
     preview-title: string,
     preview-body: string,
+    tabs: [PaneTabItem],
     tab-label: string,
     path: string,
     can-go-back: bool,

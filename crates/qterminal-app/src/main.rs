@@ -10,6 +10,7 @@ mod i18n;
 mod icon_bridge;
 mod modal_callbacks;
 mod platform;
+mod session_persistence;
 mod state;
 mod terminal_callbacks;
 mod terminal_pool;
@@ -304,7 +305,7 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
-    bind_window_callbacks(&app, window_tracker);
+    bind_window_callbacks(&app, window_tracker, &ctrl, &config_service);
     bind_workspace_callbacks(&app, &ctrl, &pool, &explorer);
     bind_pane_callbacks(&app, &ctrl, &pool, &explorer);
     bind_explorer_callbacks(&app, &ctrl, &pool, &explorer);

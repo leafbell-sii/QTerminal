@@ -8,6 +8,9 @@ export component SplitWorkspace inherits Rectangle {
 
     callback viewport-resized(length, length);
     callback focus-pane(string);
+    callback select-tab(string, string);
+    callback new-tab(string);
+    callback close-tab(string, string);
     callback toggle-mode(string);
     callback toggle-zoom(string);
     callback split-pane(string, bool);
@@ -56,6 +59,9 @@ export component SplitWorkspace inherits Rectangle {
         slot: pane;
 
         focus-pane(id) => { root.focus-pane(id); }
+        select-tab(pid, tid) => { root.select-tab(pid, tid); }
+        new-tab(pid) => { root.new-tab(pid); }
+        close-tab(pid, tid) => { root.close-tab(pid, tid); }
         toggle-mode(id) => { root.toggle-mode(id); }
         toggle-zoom(id) => { root.toggle-zoom(id); }
         split-pane(id, horiz) => { root.split-pane(id, horiz); }
