@@ -140,6 +140,11 @@ pub fn sync_ui(
             };
             let git_branch = explorer.git_branch(&slot.pane_id).to_string();
             let (preview_title, preview_body) = explorer.preview_for(&slot.pane_id);
+            let (sort_field, sort_asc, filter_open, filter_query) =
+                explorer.sort_and_filter_state(&slot.pane_id);
+            let can_go_back = active_tab.is_some_and(|t| t.history_index > 0);
+            let can_go_forward =
+                active_tab.is_some_and(|t| t.history_index + 1 < t.history.len());
             let label = pane
                 .map(|p| ctrl.pane_tab_label_with_title(p, live_title.as_deref()))
                 .unwrap_or_else(|| slot.pane_id.clone());
@@ -163,6 +168,12 @@ pub fn sync_ui(
                 preview_body: SharedString::from(preview_body),
                 tab_label: SharedString::from(label),
                 path: SharedString::from(path),
+                can_go_back,
+                can_go_forward,
+                sort_field: SharedString::from(sort_field),
+                sort_asc,
+                filter_open,
+                filter_query: SharedString::from(filter_query),
                 sync_locked: active_tab.is_some_and(|t| t.sync_locked),
                 elevated: active_tab.is_some_and(|t| t.elevated),
             }

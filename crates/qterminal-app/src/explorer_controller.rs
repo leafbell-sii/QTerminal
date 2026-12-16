@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use qterminal_core::explorer::{sort_entries, SortField, SortOrder};
 use qterminal_core::explorer_ui::get_parent_dir_path;
 use qterminal_core::{default_file_color_config, ExplorerService, FileColorMatcher};
 use qterminal_infra::{
@@ -11,14 +12,16 @@ use qterminal_protocol::{
     ClipboardFileEffect, ConflictPolicy, EntryKind, FileColorConfig, FileEntry, FilePreviewKind,
     GitFileStatus,
 };
-use slint::{Color, ModelRc, SharedString, VecModel};
+use slint::{Color, Image, ModelRc, SharedString, VecModel};
 
 use crate::explorer_format::{
-    format_size, git_status_code, is_markdown_path, parse_hex_color, render_markdown_plain,
+    format_modified_ms, format_size, git_status_code, is_markdown_path, parse_hex_color,
+    render_markdown_plain,
 };
 use crate::generated::FileEntryItem;
+use crate::icon_bridge::IconBridge;
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct PaneExplorerCache {
     pub dir_path: String,
     pub entries: Vec<FileEntry>,
@@ -27,12 +30,17 @@ pub struct PaneExplorerCache {
     pub selected_path: Option<String>,
     pub preview_title: Option<String>,
     pub preview_body: Option<String>,
+    pub sort_field: SortField,
+    pub sort_order: SortOrder,
+    pub filter_open: bool,
+    pub filter_query: String,
     pub cached_model: Option<(bool, ModelRc<FileEntryItem>)>,
 }
 
 pub struct ExplorerController {
     service: ExplorerService,
     color_matcher: FileColorMatcher,
+    icons: IconBridge,
     panes: HashMap<String, PaneExplorerCache>,
     dirty_watches: Arc<Mutex<Vec<String>>>,
 }
@@ -60,6 +68,7 @@ impl ExplorerController {
         Self {
             service,
             color_matcher: FileColorMatcher::new(config),
+            icons: IconBridge::new(),
             panes: HashMap::new(),
             dirty_watches,
         }
@@ -103,17 +112,28 @@ impl ExplorerController {
         let selected_path = prev.and_then(|p| p.selected_path.clone());
         let preview_title = prev.and_then(|p| p.preview_title.clone());
         let preview_body = prev.and_then(|p| p.preview_body.clone());
+        let sort_field = prev.map(|p| p.sort_field).unwrap_or(SortField::Name);
+        let sort_order = prev.map(|p| p.sort_order).unwrap_or(SortOrder::Asc);
+        let filter_open = prev.is_some_and(|p| p.filter_open);
+        let filter_query = prev.map(|p| p.filter_query.clone()).unwrap_or_default();
+
+        let mut entries = listing.entries;
+        sort_entries(&mut entries, sort_field, sort_order, true);
 
         self.panes.insert(
             pane_id.to_string(),
             PaneExplorerCache {
                 dir_path: listing.path,
-                entries: listing.entries,
+                entries,
                 git_branch,
                 git_by_name,
                 selected_path,
                 preview_title,
                 preview_body,
+                sort_field,
+                sort_order,
+                filter_open,
+                filter_query,
                 cached_model: None,
             },
         );
@@ -298,8 +318,65 @@ impl ExplorerController {
         }
     }
 
+    pub fn toggle_sort(&mut self, pane_id: &str, field_name: &str) {
+        let target = match field_name {
+            "modified" => SortField::Modified,
+            "size" => SortField::Size,
+            _ => SortField::Name,
+        };
+        if let Some(cache) = self.panes.get_mut(pane_id) {
+            if cache.sort_field == target {
+                cache.sort_order = match cache.sort_order {
+                    SortOrder::Asc => SortOrder::Desc,
+                    SortOrder::Desc => SortOrder::Asc,
+                };
+            } else {
+                cache.sort_field = target;
+                cache.sort_order = SortOrder::Asc;
+            }
+            sort_entries(&mut cache.entries, cache.sort_field, cache.sort_order, true);
+            cache.cached_model = None;
+        }
+    }
+
+    pub fn toggle_filter(&mut self, pane_id: &str) {
+        if let Some(cache) = self.panes.get_mut(pane_id) {
+            cache.filter_open = !cache.filter_open;
+            if !cache.filter_open && !cache.filter_query.is_empty() {
+                cache.filter_query.clear();
+                cache.cached_model = None;
+            }
+        }
+    }
+
+    pub fn set_filter_query(&mut self, pane_id: &str, query: &str) {
+        if let Some(cache) = self.panes.get_mut(pane_id) {
+            if cache.filter_query != query {
+                cache.filter_query = query.to_string();
+                cache.cached_model = None;
+            }
+        }
+    }
+
+    pub fn sort_and_filter_state(&self, pane_id: &str) -> (&'static str, bool, bool, String) {
+        let Some(cache) = self.panes.get(pane_id) else {
+            return ("name", true, false, String::new());
+        };
+        let field = match cache.sort_field {
+            SortField::Modified => "modified",
+            SortField::Size => "size",
+            _ => "name",
+        };
+        (
+            field,
+            cache.sort_order == SortOrder::Asc,
+            cache.filter_open,
+            cache.filter_query.clone(),
+        )
+    }
+
     pub fn build_entry_model(&mut self, pane_id: &str, dark_mode: bool) -> ModelRc<FileEntryItem> {
-        let Some(cache) = self.panes.get_mut(pane_id) else {
+        let Some(cache) = self.panes.get(pane_id) else {
             return ModelRc::new(VecModel::default());
         };
         if let Some((cached_dark, ref model)) = cache.cached_model {
@@ -312,44 +389,53 @@ impl ExplorerController {
         } else {
             Color::from_rgb_u8(0x11, 0x18, 0x27)
         };
-        let items: Vec<FileEntryItem> = cache
-            .entries
-            .iter()
-            .map(|e| {
-                let is_dir = e.kind == EntryKind::Directory;
-                let color = self
-                    .color_matcher
-                    .match_entry(e)
-                    .and_then(|m| parse_hex_color(&m.color))
-                    .unwrap_or(default_color);
-                let git_badge = cache
-                    .git_by_name
-                    .get(&e.name.to_lowercase())
-                    .map(|s| git_status_code(*s))
-                    .unwrap_or("");
-                let selected = cache.selected_path.as_deref() == Some(e.path.as_str());
-                FileEntryItem {
-                    name: SharedString::from(e.name.as_str()),
-                    path: SharedString::from(e.path.as_str()),
-                    is_dir,
-                    size_text: SharedString::from(if is_dir {
-                        String::new()
-                    } else {
-                        format_size(e.size_bytes)
-                    }),
-                    ext_text: SharedString::from(if is_dir {
-                        "DIR"
-                    } else {
-                        e.extension.as_str()
-                    }),
-                    git_badge: SharedString::from(git_badge),
-                    name_color: color,
-                    selected,
-                }
-            })
-            .collect();
+        let query = cache.filter_query.trim().to_lowercase();
+        let mut items = Vec::with_capacity(cache.entries.len());
+        for e in &cache.entries {
+            if !query.is_empty() && !e.name.to_lowercase().contains(&query) {
+                continue;
+            }
+            let is_dir = e.kind == EntryKind::Directory;
+            let color = self
+                .color_matcher
+                .match_entry(e)
+                .and_then(|m| parse_hex_color(&m.color))
+                .unwrap_or(default_color);
+            let git_status = cache.git_by_name.get(&e.name.to_lowercase()).copied();
+            let git_badge = git_status.map(git_status_code).unwrap_or("");
+            let git_ignored = git_status == Some(GitFileStatus::Ignored);
+            let selected = cache.selected_path.as_deref() == Some(e.path.as_str());
+            let (has_icon, icon) = match self.icons.resolve(&self.service, &e.icon_key) {
+                Some(img) => (true, img),
+                None => (false, Image::default()),
+            };
+            items.push(FileEntryItem {
+                name: SharedString::from(e.name.as_str()),
+                path: SharedString::from(e.path.as_str()),
+                is_dir,
+                has_icon,
+                icon,
+                size_text: SharedString::from(if is_dir {
+                    String::new()
+                } else {
+                    format_size(e.size_bytes)
+                }),
+                modified_text: SharedString::from(format_modified_ms(e.modified_ms)),
+                ext_text: SharedString::from(if is_dir {
+                    "DIR"
+                } else {
+                    e.extension.as_str()
+                }),
+                git_badge: SharedString::from(git_badge),
+                git_ignored,
+                name_color: color,
+                selected,
+            });
+        }
         let model = ModelRc::new(VecModel::from(items));
-        cache.cached_model = Some((dark_mode, model.clone()));
+        if let Some(cache_mut) = self.panes.get_mut(pane_id) {
+            cache_mut.cached_model = Some((dark_mode, model.clone()));
+        }
         model
     }
 }

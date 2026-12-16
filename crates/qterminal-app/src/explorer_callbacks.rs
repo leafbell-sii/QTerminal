@@ -38,6 +38,112 @@ pub fn bind_explorer_callbacks(
         Rc::clone(pool),
         Rc::clone(explorer),
     );
+    app.on_explorer_navigate(move |pane_id, raw_path| {
+        let target = raw_path.trim().to_string();
+        if target.is_empty() {
+            return;
+        }
+        let show_hidden = c.borrow().show_hidden;
+        if std::path::Path::new(&target).is_dir() {
+            let (sid, locked) = c.borrow_mut().navigate_pane(pane_id.as_str(), target.clone());
+            e.borrow_mut().refresh_pane(pane_id.as_str(), &target, show_hidden);
+            if let (Some(sid), false) = (sid, locked) {
+                p.borrow().sync_cd(&sid, &target);
+            }
+        } else {
+            c.borrow_mut().status_text = format!("경로를 찾을 수 없습니다: {target}");
+        }
+        if let Some(a) = weak.upgrade() {
+            refresh_all(&a, &c, &p, &e);
+        }
+    });
+
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
+    app.on_explorer_back(move |pane_id| {
+        let nav = c.borrow_mut().navigate_history(pane_id.as_str(), -1);
+        if let Some((path, sid, locked)) = nav {
+            let show_hidden = c.borrow().show_hidden;
+            e.borrow_mut().refresh_pane(pane_id.as_str(), &path, show_hidden);
+            if let (Some(sid), false) = (sid, locked) {
+                p.borrow().sync_cd(&sid, &path);
+            }
+            if let Some(a) = weak.upgrade() {
+                refresh_all(&a, &c, &p, &e);
+            }
+        }
+    });
+
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
+    app.on_explorer_forward(move |pane_id| {
+        let nav = c.borrow_mut().navigate_history(pane_id.as_str(), 1);
+        if let Some((path, sid, locked)) = nav {
+            let show_hidden = c.borrow().show_hidden;
+            e.borrow_mut().refresh_pane(pane_id.as_str(), &path, show_hidden);
+            if let (Some(sid), false) = (sid, locked) {
+                p.borrow().sync_cd(&sid, &path);
+            }
+            if let Some(a) = weak.upgrade() {
+                refresh_all(&a, &c, &p, &e);
+            }
+        }
+    });
+
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
+    app.on_explorer_sort(move |pane_id, field| {
+        e.borrow_mut().toggle_sort(pane_id.as_str(), field.as_str());
+        if let Some(a) = weak.upgrade() {
+            refresh_all(&a, &c, &p, &e);
+        }
+    });
+
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
+    app.on_explorer_toggle_filter(move |pane_id| {
+        e.borrow_mut().toggle_filter(pane_id.as_str());
+        if let Some(a) = weak.upgrade() {
+            refresh_all(&a, &c, &p, &e);
+        }
+    });
+
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
+    app.on_explorer_filter_changed(move |pane_id, query| {
+        e.borrow_mut()
+            .set_filter_query(pane_id.as_str(), query.as_str());
+        if let Some(a) = weak.upgrade() {
+            refresh_all(&a, &c, &p, &e);
+        }
+    });
+
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
     app.on_explorer_up(move |pane_id| {
         let cur = c.borrow().pane_path(pane_id.as_str());
         if let Some(parent) = cur.as_deref().and_then(ExplorerController::navigate_up) {

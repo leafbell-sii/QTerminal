@@ -32,6 +32,7 @@ pub struct AppController {
     pub settings: qterminal_protocol::AppSettings,
     pub status_text: String,
     pub default_shell_profile_id: String,
+    pub pending_filter_toggle: Option<String>,
     next_ws_seq: usize,
     next_tab_seq: usize,
 }
@@ -70,6 +71,7 @@ impl AppController {
             settings,
             status_text: ready_text,
             default_shell_profile_id,
+            pending_filter_toggle: None,
             next_ws_seq: 1,
             next_tab_seq: 1,
         };
@@ -285,14 +287,39 @@ impl AppController {
                     .position(|t| t.id == pane.active_tab_id)
                     .unwrap_or(0);
                 if let Some(tab) = pane.tabs.get_mut(idx) {
-                    tab.path = new_path.clone();
-                    tab.history.push(new_path);
-                    tab.history_index = tab.history.len().saturating_sub(1);
+                    if !tab.path.eq_ignore_ascii_case(&new_path) {
+                        tab.history.truncate(tab.history_index + 1);
+                        tab.path = new_path.clone();
+                        tab.history.push(new_path);
+                        tab.history_index = tab.history.len().saturating_sub(1);
+                    }
                     return (tab.terminal_session_id.clone(), tab.sync_locked);
                 }
             }
         }
         (None, true)
+    }
+
+    pub fn navigate_history(
+        &mut self,
+        pane_id: &str,
+        delta: isize,
+    ) -> Option<(String, Option<String>, bool)> {
+        let ws = self.active_workspace_mut()?;
+        let pane = ws.panes.get_mut(pane_id)?;
+        let idx = pane
+            .tabs
+            .iter()
+            .position(|t| t.id == pane.active_tab_id)
+            .unwrap_or(0);
+        let tab = pane.tabs.get_mut(idx)?;
+        let next_idx = tab.history_index as isize + delta;
+        if next_idx < 0 || next_idx as usize >= tab.history.len() {
+            return None;
+        }
+        tab.history_index = next_idx as usize;
+        tab.path = tab.history[tab.history_index].clone();
+        Some((tab.path.clone(), tab.terminal_session_id.clone(), tab.sync_locked))
     }
 
     pub fn ensure_terminal_spawned(&mut self, pool: &mut crate::terminal_pool::TerminalPool) {
@@ -340,6 +367,10 @@ impl AppController {
                 }
             }
         }
+    }
+
+    pub fn take_pending_filter_toggle(&mut self) -> Option<String> {
+        self.pending_filter_toggle.take()
     }
 
     pub fn split_direction_flag(horizontal: bool) -> SplitDirectionDto {

@@ -57,12 +57,18 @@ export component AppWindow inherits Window {
     callback close-pane(string);
     callback popout-wt(string);
     callback scroll-terminal(string, int);
+    callback explorer-navigate(string, string);
+    callback explorer-back(string);
+    callback explorer-forward(string);
     callback explorer-up(string);
     callback explorer-refresh(string);
     callback explorer-new-folder(string);
     callback explorer-copy(string);
     callback explorer-paste(string);
     callback explorer-delete(string);
+    callback explorer-sort(string, string);
+    callback explorer-toggle-filter(string);
+    callback explorer-filter-changed(string, string);
     callback explorer-select(string, string);
     callback explorer-open(string, string);
     callback explorer-close-preview(string);
@@ -101,12 +107,18 @@ export component AppWindow inherits Window {
             close-pane(id) => { root.close-pane(id); }
             popout-wt(id) => { root.popout-wt(id); }
             scroll-terminal(id, d) => { root.scroll-terminal(id, d); }
+            explorer-navigate(id, p) => { root.explorer-navigate(id, p); }
+            explorer-back(id) => { root.explorer-back(id); }
+            explorer-forward(id) => { root.explorer-forward(id); }
             explorer-up(id) => { root.explorer-up(id); }
             explorer-refresh(id) => { root.explorer-refresh(id); }
             explorer-new-folder(id) => { root.explorer-new-folder(id); }
             explorer-copy(id) => { root.explorer-copy(id); }
             explorer-paste(id) => { root.explorer-paste(id); }
             explorer-delete(id) => { root.explorer-delete(id); }
+            explorer-sort(id, f) => { root.explorer-sort(id, f); }
+            explorer-toggle-filter(id) => { root.explorer-toggle-filter(id); }
+            explorer-filter-changed(id, q) => { root.explorer-filter-changed(id, q); }
             explorer-select(id, p) => { root.explorer-select(id, p); }
             explorer-open(id, p) => { root.explorer-open(id, p); }
             explorer-close-preview(id) => { root.explorer-close-preview(id); }

@@ -5,6 +5,7 @@ mod explorer_callbacks;
 mod explorer_controller;
 mod explorer_format;
 mod i18n;
+mod icon_bridge;
 mod modal_callbacks;
 mod platform;
 mod state;
@@ -126,6 +127,10 @@ fn main() -> Result<(), slint::PlatformError> {
                 WinitInputEvent::KeyDown { event, text } => {
                     let handled = c.borrow_mut().handle_key_event(event.clone());
                     if handled {
+                        let toggle_filter_pane = c.borrow_mut().take_pending_filter_toggle();
+                        if let Some(pane_id) = toggle_filter_pane {
+                            e.borrow_mut().toggle_filter(&pane_id);
+                        }
                         if let Some(a) = weak.upgrade() {
                             refresh_all(&a, &c, &p, &e);
                         }

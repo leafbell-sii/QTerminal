@@ -175,6 +175,12 @@ impl AppController {
                 self.palette_open = false;
                 self.settings_open = false;
             }
+            CommandInvocation::ExplorerOpenFilter { pane_id } => {
+                if let Some(ws) = self.active_workspace() {
+                    let target = pane_id.unwrap_or_else(|| ws.focused_pane_id.clone());
+                    self.pending_filter_toggle = Some(target);
+                }
+            }
             _ => {}
         }
     }
