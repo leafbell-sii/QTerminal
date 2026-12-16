@@ -35,6 +35,9 @@ export component SplitWorkspace inherits Rectangle {
     callback explorer-sort(string, string);
     callback explorer-toggle-filter(string);
     callback explorer-filter-changed(string, string);
+    callback explorer-open-drives(string);
+    callback explorer-open-favorites(string);
+    callback explorer-toggle-view-mode(string);
     callback explorer-select(string, string);
     callback explorer-open(string, string);
     callback explorer-context-menu(string, string, string);
@@ -86,6 +89,9 @@ export component SplitWorkspace inherits Rectangle {
         explorer-sort(id, f) => { root.explorer-sort(id, f); }
         explorer-toggle-filter(id) => { root.explorer-toggle-filter(id); }
         explorer-filter-changed(id, q) => { root.explorer-filter-changed(id, q); }
+        explorer-open-drives(id) => { root.explorer-open-drives(id); }
+        explorer-open-favorites(id) => { root.explorer-open-favorites(id); }
+        explorer-toggle-view-mode(id) => { root.explorer-toggle-view-mode(id); }
         explorer-select(id, p) => { root.explorer-select(id, p); }
         explorer-open(id, p) => { root.explorer-open(id, p); }
         explorer-context-menu(id, p, n) => { root.explorer-context-menu(id, p, n); }

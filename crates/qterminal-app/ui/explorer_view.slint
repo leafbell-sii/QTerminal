@@ -71,6 +71,7 @@ export component ExplorerView inherits Rectangle {
     in property <bool> sort-asc: true;
     in property <bool> filter-open: false;
     in-out property <string> filter-query: "";
+    in property <bool> grid-mode: false;
 
     callback navigate-back(string);
     callback navigate-forward(string);
@@ -83,6 +84,9 @@ export component ExplorerView inherits Rectangle {
     callback toggle-sort(string, string);
     callback toggle-filter(string);
     callback filter-changed(string, string);
+    callback open-drives(string);
+    callback open-favorites(string);
+    callback toggle-view-mode(string);
     callback select-entry(string, string);
     callback open-entry(string, string);
     callback context-menu(string, string, string);
@@ -161,6 +165,45 @@ export component ExplorerView inherits Rectangle {
                         active: root.filter-open;
                         clicked => { root.toggle-filter(root.pane-id); }
                     }
+                    Rectangle {
+                        width: 40px; height: 20px; y: (parent.height - self.height) / 2;
+                        border-radius: Tokens.radius-sm;
+                        background: drv-ta.has-hover ? Tokens.bg-hover : transparent;
+                        Text {
+                            text: "Drive";
+                            color: Tokens.text-secondary;
+                            font-family: Tokens.font-ui;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center; vertical-alignment: center;
+                        }
+                        drv-ta := TouchArea { clicked => { root.open-drives(root.pane-id); } }
+                    }
+                    Rectangle {
+                        width: 30px; height: 20px; y: (parent.height - self.height) / 2;
+                        border-radius: Tokens.radius-sm;
+                        background: fav-ta.has-hover ? Tokens.bg-hover : transparent;
+                        Text {
+                            text: "Fav";
+                            color: Tokens.text-secondary;
+                            font-family: Tokens.font-ui;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center; vertical-alignment: center;
+                        }
+                        fav-ta := TouchArea { clicked => { root.open-favorites(root.pane-id); } }
+                    }
+                    Rectangle {
+                        width: 36px; height: 20px; y: (parent.height - self.height) / 2;
+                        border-radius: Tokens.radius-sm;
+                        background: vm-ta.has-hover ? Tokens.bg-hover : (root.grid-mode ? Tokens.accent-subtle : transparent);
+                        Text {
+                            text: root.grid-mode ? "List" : "Grid";
+                            color: root.grid-mode ? Tokens.accent-primary : Tokens.text-secondary;
+                            font-family: Tokens.font-ui;
+                            font-size: Tokens.font-size-xs;
+                            horizontal-alignment: center; vertical-alignment: center;
+                        }
+                        vm-ta := TouchArea { clicked => { root.toggle-view-mode(root.pane-id); } }
+                    }
                 }
 
                 Rectangle { horizontal-stretch: 1; min-width: 4px; }
@@ -205,7 +248,7 @@ export component ExplorerView inherits Rectangle {
         }
 
         // Sortable Column Header (22px)
-        if root.preview-title == "" : Rectangle {
+        if root.preview-title == "" && !root.grid-mode : Rectangle {
             height: 22px;
             background: Tokens.bg-app;
 
@@ -251,7 +294,7 @@ export component ExplorerView inherits Rectangle {
         }
 
         // Virtualized FileTable (ListView)
-        if root.preview-title == "" : ListView {
+        if root.preview-title == "" && !root.grid-mode : ListView {
             vertical-stretch: 1;
 
             for item in root.entries : Rectangle {
@@ -334,6 +377,82 @@ export component ExplorerView inherits Rectangle {
                 }
 
                 row-ta := TouchArea {
+                    pointer-event(ev) => {
+                        if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                            root.select-entry(root.pane-id, item.path);
+                            root.context-menu(root.pane-id, item.path, item.name);
+                        }
+                    }
+                    clicked => { root.select-entry(root.pane-id, item.path); }
+                    double-clicked => { root.open-entry(root.pane-id, item.path); }
+                }
+            }
+        }
+
+        // Thumbnail / Card Grid Mode
+        if root.preview-title == "" && root.grid-mode : ListView {
+            vertical-stretch: 1;
+
+            for item in root.entries : Rectangle {
+                width: parent.width;
+                height: 52px;
+                opacity: item.git-ignored ? 0.52 : 1.0;
+                background: item.selected
+                    ? Tokens.bg-selection
+                    : (grid-ta.has-hover ? Tokens.bg-hover : transparent);
+                border-radius: Tokens.radius-sm;
+
+                HorizontalLayout {
+                    padding: 6px;
+                    spacing: 10px;
+
+                    Rectangle {
+                        width: 38px;
+                        height: 38px;
+                        border-radius: Tokens.radius-sm;
+                        background: Tokens.bg-elevated;
+
+                        if item.has-icon : Image {
+                            width: 28px;
+                            height: 28px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            source: item.icon;
+                            image-fit: contain;
+                        }
+                        if !item.has-icon : VectorIcon {
+                            icon-name: item.is-dir ? "folder" : "file";
+                            icon-color: item.is-dir ? Tokens.accent-primary : Tokens.text-muted;
+                            icon-size: 22px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                        }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Text {
+                            min-width: 0px;
+                            text: item.name;
+                            color: item.name-color;
+                            font-family: Tokens.font-ui;
+                            font-size: Tokens.font-size-ui;
+                            font-weight: item.is-dir ? 600 : 400;
+                            overflow: elide;
+                        }
+                        Text {
+                            min-width: 0px;
+                            text: item.ext-text + (item.size-text != "" ? (" | " + item.size-text) : "") + (item.modified-text != "" ? (" | " + item.modified-text) : "");
+                            color: Tokens.text-muted;
+                            font-family: Tokens.font-mono;
+                            font-size: Tokens.font-size-xs;
+                            overflow: elide;
+                        }
+                    }
+                }
+
+                grid-ta := TouchArea {
                     pointer-event(ev) => {
                         if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
                             root.select-entry(root.pane-id, item.path);

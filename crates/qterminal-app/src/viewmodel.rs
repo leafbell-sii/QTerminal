@@ -203,6 +203,7 @@ pub fn sync_ui(
                 sort_asc,
                 filter_open,
                 filter_query: SharedString::from(filter_query),
+                grid_mode: explorer.is_grid_mode(&slot.pane_id),
                 sync_locked: active_tab.is_some_and(|t| t.sync_locked),
                 elevated: active_tab.is_some_and(|t| t.elevated),
                 ime_preedit: if ws.focused_pane_id == slot.pane_id {

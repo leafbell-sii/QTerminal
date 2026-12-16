@@ -4,10 +4,11 @@ import { Titlebar } from "titlebar.slint";
 import { SplitWorkspace } from "split_workspace.slint";
 import { CommandPaletteModal, PaletteEntryItem } from "command_palette.slint";
 import { ExplorerContextMenu, ExplorerPromptModal } from "explorer_modals.slint";
+import { DriveEntryItem, DrivePickerModal, FavoriteEntryItem, FavoritesModal } from "explorer_popovers.slint";
 import { SettingsModal, ShortcutRowItem } from "settings_modal.slint";
 import { BackgroundTerminalsModal, BgTerminalItem, ShellMenuModal, ShellProfileItem } from "terminal_modals.slint";
 
-export { Tokens, FileEntryItem, PaneSlotItem, PaneTabItem, SplitterSlotItem, WorkspaceTabItem, PaletteEntryItem, ShortcutRowItem, ShellProfileItem, BgTerminalItem }
+export { Tokens, FileEntryItem, PaneSlotItem, PaneTabItem, SplitterSlotItem, WorkspaceTabItem, PaletteEntryItem, ShortcutRowItem, ShellProfileItem, BgTerminalItem, DriveEntryItem, FavoriteEntryItem }
 
 export component AppWindow inherits Window {
     title: "QTerminal";
@@ -49,6 +50,12 @@ export component AppWindow inherits Window {
     in-out property <[ShellProfileItem]> shell-profiles;
     in-out property <bool> bg-terminals-open: false;
     in-out property <[BgTerminalItem]> bg-terminals;
+    in-out property <bool> drive-picker-open: false;
+    in-out property <string> drive-picker-pane-id: "";
+    in-out property <[DriveEntryItem]> drive-items;
+    in-out property <bool> favorites-open: false;
+    in-out property <string> favorites-pane-id: "";
+    in-out property <[FavoriteEntryItem]> favorite-items;
 
     callback drag-window();
     callback toggle-maximize();
@@ -102,6 +109,13 @@ export component AppWindow inherits Window {
     callback explorer-sort(string, string);
     callback explorer-toggle-filter(string);
     callback explorer-filter-changed(string, string);
+    callback explorer-open-drives(string);
+    callback drive-selected(string, string);
+    callback explorer-open-favorites(string);
+    callback favorite-opened(string, string);
+    callback favorite-add-current(string);
+    callback favorite-removed(string);
+    callback explorer-toggle-view-mode(string);
     callback explorer-select(string, string);
     callback explorer-open(string, string);
     callback explorer-context-menu(string, string, string);
@@ -206,6 +220,9 @@ export component AppWindow inherits Window {
             explorer-sort(id, f) => { root.explorer-sort(id, f); }
             explorer-toggle-filter(id) => { root.explorer-toggle-filter(id); }
             explorer-filter-changed(id, q) => { root.explorer-filter-changed(id, q); }
+            explorer-open-drives(id) => { root.explorer-open-drives(id); }
+            explorer-open-favorites(id) => { root.explorer-open-favorites(id); }
+            explorer-toggle-view-mode(id) => { root.explorer-toggle-view-mode(id); }
             explorer-select(id, p) => { root.explorer-select(id, p); }
             explorer-open(id, p) => { root.explorer-open(id, p); }
             explorer-context-menu(id, p, n) => { root.explorer-context-menu(id, p, n); }
@@ -322,5 +339,27 @@ export component AppWindow inherits Window {
         kill-session(sid) => { root.bg-kill(sid); }
         refresh => { root.bg-refresh(); }
         close => { root.bg-terminals-open = false; }
+    }
+
+    DrivePickerModal {
+        width: parent.width;
+        height: parent.height;
+        open: root.drive-picker-open;
+        pane-id: root.drive-picker-pane-id;
+        drives: root.drive-items;
+        select-drive(pid, p) => { root.drive-selected(pid, p); }
+        close => { root.drive-picker-open = false; }
+    }
+
+    FavoritesModal {
+        width: parent.width;
+        height: parent.height;
+        open: root.favorites-open;
+        pane-id: root.favorites-pane-id;
+        items: root.favorite-items;
+        open-favorite(pid, p) => { root.favorite-opened(pid, p); }
+        add-current(pid) => { root.favorite-add-current(pid); }
+        remove-favorite(fid) => { root.favorite-removed(fid); }
+        close => { root.favorites-open = false; }
     }
 }

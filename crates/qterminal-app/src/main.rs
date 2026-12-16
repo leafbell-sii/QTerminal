@@ -3,6 +3,7 @@
 mod dispatch;
 mod explorer_callbacks;
 mod explorer_controller;
+mod explorer_extras;
 mod explorer_format;
 mod explorer_modal_callbacks;
 mod explorer_ops;
@@ -30,6 +31,7 @@ use slint::{ComponentHandle, Timer, TimerMode};
 
 use crate::explorer_callbacks::{bind_explorer_callbacks, refresh_all};
 use crate::explorer_controller::ExplorerController;
+use crate::explorer_extras::bind_explorer_extra_callbacks;
 use crate::explorer_modal_callbacks::{bind_explorer_modal_callbacks, open_rename_prompt};
 use crate::modal_callbacks::bind_modal_callbacks;
 use crate::platform::fonts::resolve_installed_fonts;
@@ -309,6 +311,7 @@ fn main() -> Result<(), slint::PlatformError> {
     bind_workspace_callbacks(&app, &ctrl, &pool, &explorer);
     bind_pane_callbacks(&app, &ctrl, &pool, &explorer);
     bind_explorer_callbacks(&app, &ctrl, &pool, &explorer);
+    bind_explorer_extra_callbacks(&app, &ctrl, &pool, &explorer, &config_service);
     bind_explorer_modal_callbacks(&app, &ctrl, &pool, &explorer);
     bind_terminal_callbacks(&app, &ctrl, &pool, &explorer);
     bind_modal_callbacks(&app, &ctrl, &pool, &explorer, &config_service);

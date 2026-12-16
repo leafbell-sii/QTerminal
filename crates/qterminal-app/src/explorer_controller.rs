@@ -34,6 +34,7 @@ pub struct PaneExplorerCache {
     pub sort_order: SortOrder,
     pub filter_open: bool,
     pub filter_query: String,
+    pub grid_mode: bool,
     pub cached_model: Option<(bool, ModelRc<FileEntryItem>)>,
 }
 
@@ -126,6 +127,7 @@ impl ExplorerController {
         let sort_order = prev.map(|p| p.sort_order).unwrap_or(SortOrder::Asc);
         let filter_open = prev.is_some_and(|p| p.filter_open);
         let filter_query = prev.map(|p| p.filter_query.clone()).unwrap_or_default();
+        let grid_mode = prev.is_some_and(|p| p.grid_mode);
 
         let mut entries = listing.entries;
         sort_entries(&mut entries, sort_field, sort_order, true);
@@ -144,6 +146,7 @@ impl ExplorerController {
                 sort_order,
                 filter_open,
                 filter_query,
+                grid_mode,
                 cached_model: None,
             },
         );
@@ -366,6 +369,20 @@ impl ExplorerController {
                 cache.cached_model = None;
             }
         }
+    }
+
+    pub fn list_drives(&self) -> Vec<qterminal_protocol::DriveInfo> {
+        self.service.list_drives().unwrap_or_default()
+    }
+
+    pub fn toggle_grid_mode(&mut self, pane_id: &str) {
+        if let Some(cache) = self.panes.get_mut(pane_id) {
+            cache.grid_mode = !cache.grid_mode;
+        }
+    }
+
+    pub fn is_grid_mode(&self, pane_id: &str) -> bool {
+        self.panes.get(pane_id).is_some_and(|c| c.grid_mode)
     }
 
     pub fn sort_and_filter_state(&self, pane_id: &str) -> (&'static str, bool, bool, String) {

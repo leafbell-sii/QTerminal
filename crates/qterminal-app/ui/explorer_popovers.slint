@@ -1,0 +1,267 @@
+import { ListView } from "std-widgets.slint";
+import { Tokens } from "tokens.slint";
+import { VectorIcon } from "icons.slint";
+
+export struct DriveEntryItem {
+    root-path: string,
+    label: string,
+    space-text: string,
+}
+
+export struct FavoriteEntryItem {
+    id: string,
+    label: string,
+    path: string,
+}
+
+export component DrivePickerModal inherits Rectangle {
+    in property <bool> open: false;
+    in property <string> pane-id: "";
+    in property <[DriveEntryItem]> drives;
+
+    callback select-drive(string, string); // (pane-id, root-path)
+    callback close();
+
+    visible: open;
+    background: #00000088;
+
+    TouchArea { clicked => { root.close(); } }
+
+    Rectangle {
+        width: 380px;
+        height: 280px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Tokens.bg-elevated;
+        border-width: 1px;
+        border-color: Tokens.border-default;
+        border-radius: Tokens.radius-md;
+        clip: true;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    text: "드라이브 선택";
+                    color: Tokens.text-primary;
+                    font-family: Tokens.font-ui;
+                    font-size: 14px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 24px; height: 24px; border-radius: Tokens.radius-sm;
+                    background: x-ta.has-hover ? Tokens.status-danger : transparent;
+                    VectorIcon {
+                        icon-name: "close";
+                        icon-color: x-ta.has-hover ? #ffffff : Tokens.text-secondary;
+                        icon-size: 12px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    x-ta := TouchArea { clicked => { root.close(); } }
+                }
+            }
+
+            Rectangle { height: 1px; background: Tokens.border-subtle; }
+
+            ListView {
+                vertical-stretch: 1;
+                for d in root.drives : Rectangle {
+                    width: parent.width;
+                    height: 34px;
+                    border-radius: Tokens.radius-sm;
+                    background: ta.has-hover ? Tokens.bg-hover : transparent;
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 8px;
+
+                        Text {
+                            width: 40px;
+                            text: d.root-path;
+                            color: Tokens.accent-primary;
+                            font-family: Tokens.font-mono;
+                            font-size: Tokens.font-size-ui;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            text: d.label;
+                            color: Tokens.text-primary;
+                            font-family: Tokens.font-ui;
+                            font-size: Tokens.font-size-sm;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: d.space-text;
+                            color: Tokens.text-muted;
+                            font-family: Tokens.font-mono;
+                            font-size: Tokens.font-size-xs;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    ta := TouchArea {
+                        clicked => { root.select-drive(root.pane-id, d.root-path); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component FavoritesModal inherits Rectangle {
+    in property <bool> open: false;
+    in property <string> pane-id: "";
+    in property <[FavoriteEntryItem]> items;
+
+    callback open-favorite(string, string); // (pane-id, path)
+    callback add-current(string); // (pane-id)
+    callback remove-favorite(string); // (fav-id)
+    callback close();
+
+    visible: open;
+    background: #00000088;
+
+    TouchArea { clicked => { root.close(); } }
+
+    Rectangle {
+        width: 460px;
+        height: 320px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Tokens.bg-elevated;
+        border-width: 1px;
+        border-color: Tokens.border-default;
+        border-radius: Tokens.radius-md;
+        clip: true;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    text: "즐겨찾기";
+                    color: Tokens.text-primary;
+                    font-family: Tokens.font-ui;
+                    font-size: 14px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 96px; height: 24px; border-radius: Tokens.radius-sm;
+                    background: add-ta.has-hover ? Tokens.accent-hover : Tokens.accent-primary;
+                    Text {
+                        text: "+ 현재 폴더";
+                        color: Tokens.text-inverse;
+                        font-family: Tokens.font-ui;
+                        font-size: Tokens.font-size-xs;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    add-ta := TouchArea { clicked => { root.add-current(root.pane-id); } }
+                }
+                Rectangle {
+                    width: 24px; height: 24px; border-radius: Tokens.radius-sm;
+                    background: x-ta.has-hover ? Tokens.status-danger : transparent;
+                    VectorIcon {
+                        icon-name: "close";
+                        icon-color: x-ta.has-hover ? #ffffff : Tokens.text-secondary;
+                        icon-size: 12px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    x-ta := TouchArea { clicked => { root.close(); } }
+                }
+            }
+
+            Rectangle { height: 1px; background: Tokens.border-subtle; }
+
+            if root.items.length == 0 : Text {
+                vertical-stretch: 1;
+                text: "등록된 즐겨찾기가 없습니다.";
+                color: Tokens.text-muted;
+                font-family: Tokens.font-ui;
+                font-size: Tokens.font-size-sm;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            if root.items.length > 0 : ListView {
+                vertical-stretch: 1;
+                for fav in root.items : Rectangle {
+                    width: parent.width;
+                    height: 36px;
+                    border-radius: Tokens.radius-sm;
+                    background: f-ta.has-hover ? Tokens.bg-hover : transparent;
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 6px;
+                        spacing: 6px;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            Text {
+                                min-width: 0px;
+                                text: fav.label;
+                                color: Tokens.text-primary;
+                                font-family: Tokens.font-ui;
+                                font-size: Tokens.font-size-sm;
+                                font-weight: 600;
+                                overflow: elide;
+                            }
+                            Text {
+                                min-width: 0px;
+                                text: fav.path;
+                                color: Tokens.text-muted;
+                                font-family: Tokens.font-mono;
+                                font-size: Tokens.font-size-xs;
+                                overflow: elide;
+                            }
+                        }
+
+                        Rectangle {
+                            width: 22px; height: 22px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: Tokens.radius-sm;
+                            background: del-ta.has-hover ? Tokens.status-danger : transparent;
+                            VectorIcon {
+                                icon-name: "trash";
+                                icon-color: del-ta.has-hover ? #ffffff : Tokens.text-muted;
+                                icon-size: 12px;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                            }
+                            del-ta := TouchArea { clicked => { root.remove-favorite(fav.id); } }
+                        }
+                    }
+
+                    f-ta := TouchArea {
+                        clicked => { root.open-favorite(root.pane-id, fav.path); }
+                    }
+                }
+            }
+        }
+    }
+}

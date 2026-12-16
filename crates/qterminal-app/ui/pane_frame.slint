@@ -61,6 +61,9 @@ export component PaneFrame inherits Rectangle {
     callback explorer-sort(string, string);
     callback explorer-toggle-filter(string);
     callback explorer-filter-changed(string, string);
+    callback explorer-open-drives(string);
+    callback explorer-open-favorites(string);
+    callback explorer-toggle-view-mode(string);
     callback explorer-select(string, string);
     callback explorer-open(string, string);
     callback explorer-context-menu(string, string, string);
@@ -466,6 +469,7 @@ export component PaneFrame inherits Rectangle {
                 sort-asc: slot.sort-asc;
                 filter-open: slot.filter-open;
                 filter-query: slot.filter-query;
+                grid-mode: slot.grid-mode;
 
                 navigate-back(id) => { root.explorer-back(id); }
                 navigate-forward(id) => { root.explorer-forward(id); }
@@ -478,6 +482,9 @@ export component PaneFrame inherits Rectangle {
                 toggle-sort(id, f) => { root.explorer-sort(id, f); }
                 toggle-filter(id) => { root.explorer-toggle-filter(id); }
                 filter-changed(id, q) => { root.explorer-filter-changed(id, q); }
+                open-drives(id) => { root.explorer-open-drives(id); }
+                open-favorites(id) => { root.explorer-open-favorites(id); }
+                toggle-view-mode(id) => { root.explorer-toggle-view-mode(id); }
                 select-entry(id, p) => {
                     root.focus-pane(id);
                     root.explorer-select(id, p);
