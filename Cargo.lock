@@ -3547,7 +3547,7 @@ checksum = "9d5207175643fe365c695fd1305b42d6092df342c55a9e9468fed7f65b6ad54f"
 
 [[package]]
 name = "qterminal-app"
-version = "0.3.0-dev"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "qterminal-core",
@@ -3562,7 +3562,7 @@ dependencies = [
 
 [[package]]
 name = "qterminal-core"
-version = "0.3.0-dev"
+version = "0.3.0"
 dependencies = [
  "qterminal-protocol",
  "serde",
@@ -3571,7 +3571,7 @@ dependencies = [
 
 [[package]]
 name = "qterminal-elevated-helper"
-version = "0.3.0-dev"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "portable-pty",
@@ -3582,7 +3582,7 @@ dependencies = [
 
 [[package]]
 name = "qterminal-infra"
-version = "0.3.0-dev"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "notify",
@@ -3598,7 +3598,7 @@ dependencies = [
 
 [[package]]
 name = "qterminal-protocol"
-version = "0.3.0-dev"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3606,7 +3606,7 @@ dependencies = [
 
 [[package]]
 name = "qterminal-pty-daemon"
-version = "0.3.0-dev"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "portable-pty",
@@ -3618,7 +3618,7 @@ dependencies = [
 
 [[package]]
 name = "qterminal-term-ui"
-version = "0.3.0-dev"
+version = "0.3.0"
 dependencies = [
  "alacritty_terminal",
  "cosmic-text",
