@@ -2,6 +2,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use qterminal_core::commands::CommandInvocation;
+use qterminal_infra::WinClipboardAdapter;
 use slint::ComponentHandle;
 
 use crate::explorer_callbacks::{refresh_all, SharedCtrl, SharedExplorer, SharedPool};
@@ -220,6 +221,42 @@ pub fn bind_pane_callbacks(
             p.borrow_mut().scroll_lines(&sid, delta);
             if let Some(a) = weak.upgrade() {
                 refresh_all(&a, &c, &p, &e);
+            }
+        }
+    });
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
+    app.on_terminal_select_start(move |id, x, y| {
+        if let Some(sid) = c.borrow().session_id_for_pane(id.as_str()) {
+            p.borrow_mut().begin_selection(&sid, x, y);
+            if let Some(a) = weak.upgrade() {
+                refresh_all(&a, &c, &p, &e);
+            }
+        }
+    });
+    let (weak, c, p, e) = (
+        app.as_weak(),
+        Rc::clone(ctrl),
+        Rc::clone(pool),
+        Rc::clone(explorer),
+    );
+    app.on_terminal_select_move(move |id, x, y| {
+        if let Some(sid) = c.borrow().session_id_for_pane(id.as_str()) {
+            p.borrow_mut().update_selection(&sid, x, y);
+            if let Some(a) = weak.upgrade() {
+                refresh_all(&a, &c, &p, &e);
+            }
+        }
+    });
+    let (c, p) = (Rc::clone(ctrl), Rc::clone(pool));
+    app.on_terminal_paste(move |id| {
+        if let Some(sid) = c.borrow().session_id_for_pane(id.as_str()) {
+            if let Some(text) = WinClipboardAdapter::get_text() {
+                p.borrow_mut().paste_text(&sid, &text);
             }
         }
     });

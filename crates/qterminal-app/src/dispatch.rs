@@ -181,6 +181,30 @@ impl AppController {
                     self.pending_filter_toggle = Some(target);
                 }
             }
+            CommandInvocation::TerminalCopy { .. } => {
+                self.pending_terminal_copy = true;
+            }
+            CommandInvocation::TerminalPaste { .. } => {
+                self.pending_terminal_paste = true;
+            }
+            CommandInvocation::SyncToggleLock { pane_id } => {
+                if let Some(ws) = self.active_workspace_mut() {
+                    let target = pane_id.unwrap_or_else(|| ws.focused_pane_id.clone());
+                    if let Some(pane) = ws.panes.get_mut(&target) {
+                        if let Some(tab) =
+                            pane.tabs.iter_mut().find(|t| t.id == pane.active_tab_id)
+                        {
+                            tab.sync_locked = !tab.sync_locked;
+                            let locked = tab.sync_locked;
+                            self.status_text = if locked {
+                                "경로 동기화 잠금 (Locked)".to_string()
+                            } else {
+                                "경로 동기화 활성 (Synced)".to_string()
+                            };
+                        }
+                    }
+                }
+            }
             _ => {}
         }
     }

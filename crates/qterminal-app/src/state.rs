@@ -32,7 +32,10 @@ pub struct AppController {
     pub settings: qterminal_protocol::AppSettings,
     pub status_text: String,
     pub default_shell_profile_id: String,
+    pub ime_preedit: String,
     pub pending_filter_toggle: Option<String>,
+    pub pending_terminal_copy: bool,
+    pub pending_terminal_paste: bool,
     next_ws_seq: usize,
     next_tab_seq: usize,
 }
@@ -71,7 +74,10 @@ impl AppController {
             settings,
             status_text: ready_text,
             default_shell_profile_id,
+            ime_preedit: String::new(),
             pending_filter_toggle: None,
+            pending_terminal_copy: false,
+            pending_terminal_paste: false,
             next_ws_seq: 1,
             next_tab_seq: 1,
         };
@@ -371,6 +377,34 @@ impl AppController {
 
     pub fn take_pending_filter_toggle(&mut self) -> Option<String> {
         self.pending_filter_toggle.take()
+    }
+
+    pub fn apply_terminal_cwd_updates(
+        &mut self,
+        updates: &[(String, String)],
+    ) -> Vec<(String, String)> {
+        let mut synced = Vec::new();
+        if updates.is_empty() {
+            return synced;
+        }
+        for ws in &mut self.workspaces {
+            for (pane_id, pane) in &mut ws.panes {
+                for tab in &mut pane.tabs {
+                    if tab.sync_locked {
+                        continue;
+                    }
+                    if let Some(ref sid) = tab.terminal_session_id {
+                        if let Some((_, new_cwd)) = updates.iter().find(|(s, _)| s == sid) {
+                            if !tab.path.eq_ignore_ascii_case(new_cwd) {
+                                tab.path = new_cwd.clone();
+                                synced.push((pane_id.clone(), new_cwd.clone()));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        synced
     }
 
     pub fn split_direction_flag(horizontal: bool) -> SplitDirectionDto {

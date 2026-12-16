@@ -196,3 +196,58 @@ impl ClipboardPort for WinClipboardAdapter {
         Ok(Some(ClipboardFiles { paths, effect }))
     }
 }
+
+impl WinClipboardAdapter {
+    pub fn set_text(text: &str) -> bool {
+        const CF_UNICODETEXT: u32 = 13;
+        let _guard = match ClipboardGuard::open() {
+            Ok(g) => g,
+            Err(_) => return false,
+        };
+        #[allow(unsafe_code)]
+        if unsafe { EmptyClipboard() }.is_err() {
+            return false;
+        }
+        let mut wide: Vec<u16> = text.encode_utf16().collect();
+        wide.push(0);
+        let byte_len = wide.len() * std::mem::size_of::<u16>();
+        #[allow(unsafe_code)]
+        let hglobal = match unsafe { GlobalAlloc(GMEM_MOVEABLE, byte_len) } {
+            Ok(h) => h,
+            Err(_) => return false,
+        };
+        #[allow(unsafe_code)]
+        unsafe {
+            let ptr = GlobalLock(hglobal) as *mut u16;
+            if ptr.is_null() {
+                return false;
+            }
+            std::ptr::copy_nonoverlapping(wide.as_ptr(), ptr, wide.len());
+            let _ = GlobalUnlock(hglobal);
+            SetClipboardData(CF_UNICODETEXT, Some(HANDLE(hglobal.0))).is_ok()
+        }
+    }
+
+    pub fn get_text() -> Option<String> {
+        const CF_UNICODETEXT: u32 = 13;
+        let _guard = ClipboardGuard::open().ok()?;
+        #[allow(unsafe_code)]
+        let handle = unsafe { GetClipboardData(CF_UNICODETEXT) }.ok()?;
+        let hglobal = HGLOBAL(handle.0);
+        #[allow(unsafe_code)]
+        unsafe {
+            let ptr = GlobalLock(hglobal) as *const u16;
+            if ptr.is_null() {
+                return None;
+            }
+            let mut len = 0usize;
+            while *ptr.add(len) != 0 {
+                len += 1;
+            }
+            let slice = std::slice::from_raw_parts(ptr, len);
+            let text = String::from_utf16_lossy(slice);
+            let _ = GlobalUnlock(hglobal);
+            Some(text)
+        }
+    }
+}

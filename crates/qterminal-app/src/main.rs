@@ -22,7 +22,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use qterminal_core::ConfigService;
-use qterminal_infra::JsonStorageAdapter;
+use qterminal_infra::{JsonStorageAdapter, WinClipboardAdapter};
 use qterminal_term_ui::input::VtModifiers;
 use slint::{ComponentHandle, Timer, TimerMode};
 
@@ -120,7 +120,23 @@ fn main() -> Result<(), slint::PlatformError> {
                     }
                     false
                 }
-                WinitInputEvent::ImePreedit(_text) => false,
+                WinitInputEvent::ImePreedit(text) => {
+                    let changed = {
+                        let mut st = c.borrow_mut();
+                        if st.ime_preedit != text {
+                            st.ime_preedit = text;
+                            true
+                        } else {
+                            false
+                        }
+                    };
+                    if changed {
+                        if let Some(a) = weak.upgrade() {
+                            refresh_all(&a, &c, &p, &e);
+                        }
+                    }
+                    false
+                }
                 WinitInputEvent::DroppedFile(path) => {
                     let path_str = path.to_string_lossy().into_owned();
                     if let Some(sid) = c.borrow().focused_terminal_session_id() {
@@ -186,6 +202,23 @@ fn main() -> Result<(), slint::PlatformError> {
                         if let Some(pane_id) = toggle_filter_pane {
                             e.borrow_mut().toggle_filter(&pane_id);
                         }
+                        let do_copy = std::mem::take(&mut c.borrow_mut().pending_terminal_copy);
+                        if do_copy {
+                            if let Some(sid) = c.borrow().focused_terminal_session_id() {
+                                if let Some(text) = p.borrow_mut().copy_selection(&sid) {
+                                    let _ = WinClipboardAdapter::set_text(&text);
+                                    c.borrow_mut().status_text = "터미널 선택 복사 완료".to_string();
+                                }
+                            }
+                        }
+                        let do_paste = std::mem::take(&mut c.borrow_mut().pending_terminal_paste);
+                        if do_paste {
+                            if let Some(sid) = c.borrow().focused_terminal_session_id() {
+                                if let Some(text) = WinClipboardAdapter::get_text() {
+                                    p.borrow_mut().paste_text(&sid, &text);
+                                }
+                            }
+                        }
                         if let Some(a) = weak.upgrade() {
                             refresh_all(&a, &c, &p, &e);
                         }
@@ -221,7 +254,15 @@ fn main() -> Result<(), slint::PlatformError> {
             Rc::clone(&explorer),
         );
         frame_timer.start(TimerMode::Repeated, Duration::from_millis(16), move || {
-            let pty_changed = p.borrow_mut().drain_events();
+            let (pty_changed, cwd_updates) = p.borrow_mut().drain_events();
+            if !cwd_updates.is_empty() {
+                let synced = c.borrow_mut().apply_terminal_cwd_updates(&cwd_updates);
+                let show_hidden = c.borrow().show_hidden;
+                let mut exp_mut = e.borrow_mut();
+                for (pane_id, new_dir) in synced {
+                    exp_mut.refresh_pane(&pane_id, &new_dir, show_hidden);
+                }
+            }
             let dirty_panes = e.borrow_mut().drain_dirty_watches();
             let fs_changed = !dirty_panes.is_empty();
             if fs_changed {

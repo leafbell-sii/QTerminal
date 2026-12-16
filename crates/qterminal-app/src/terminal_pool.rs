@@ -10,8 +10,8 @@ use qterminal_infra::{
 };
 use qterminal_protocol::{PtyStreamEvent, TerminalSpawnRequest};
 use qterminal_term_ui::colors::TerminalPalette;
-use qterminal_term_ui::emulator::TerminalEmulator;
-use qterminal_term_ui::input::{encode_key_to_vt, VtModifiers};
+use qterminal_term_ui::emulator::{CellPoint, TerminalEmulator};
+use qterminal_term_ui::input::{encode_key_to_vt, encode_paste_to_vt, VtModifiers};
 use qterminal_term_ui::rasterizer::{CosmicRasterizer, TerminalRenderer};
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
 
@@ -22,6 +22,7 @@ struct TerminalSessionUi {
     exited: bool,
     cached_image: Option<Image>,
     last_dark_mode: bool,
+    selection_anchor: Option<CellPoint>,
 }
 
 pub struct TerminalPool {
@@ -157,20 +158,23 @@ impl TerminalPool {
                 exited: false,
                 cached_image: None,
                 last_dark_mode: true,
+                selection_anchor: None,
             },
         );
         Ok(session_id)
     }
 
-    /// Drains all queued PTY events into `alacritty_terminal`. Returns `true` if any UI update is needed.
-    pub fn drain_events(&mut self) -> bool {
+    /// Drains all queued PTY events into `alacritty_terminal`.
+    /// Returns `(ui_changed, cwd_updates)` where `cwd_updates` is `(session_id, win_path)`.
+    pub fn drain_events(&mut self) -> (bool, Vec<(String, String)>) {
         let events: Vec<(String, PtyStreamEvent)> = match self.pending_events.lock() {
             Ok(mut q) if !q.is_empty() => std::mem::take(&mut *q),
-            _ => return false,
+            _ => return (false, Vec::new()),
         };
 
         let mut changed = false;
         let mut replies: Vec<(String, String)> = Vec::new();
+        let mut cwd_updates: Vec<(String, String)> = Vec::new();
         for (session_id, ev) in events {
             let Some(sess) = self.sessions.get_mut(&session_id) else {
                 continue;
@@ -187,8 +191,11 @@ impl TerminalPool {
                     }
                 }
                 PtyStreamEvent::CwdChanged { win_path, .. } => {
-                    sess.cwd = win_path;
-                    changed = true;
+                    if !sess.cwd.eq_ignore_ascii_case(&win_path) {
+                        sess.cwd = win_path.clone();
+                        cwd_updates.push((session_id.clone(), win_path));
+                        changed = true;
+                    }
                 }
                 PtyStreamEvent::TitleChanged { title } => {
                     sess.title = title;
@@ -204,7 +211,7 @@ impl TerminalPool {
         for (session_id, reply) in replies {
             let _ = self.manager.write(&[session_id], &reply);
         }
-        changed
+        (changed, cwd_updates)
     }
 
     pub fn render_image(&mut self, session_id: &str, dark_mode: bool) -> Option<Image> {
@@ -277,6 +284,48 @@ impl TerminalPool {
     pub fn scroll_lines(&mut self, session_id: &str, delta: i32) {
         if let Some(sess) = self.sessions.get_mut(session_id) {
             sess.emulator.scroll_lines(delta);
+        }
+    }
+
+    pub fn begin_selection(&mut self, session_id: &str, logical_x: f32, logical_y: f32) {
+        let (col, row) = self.rasterizer.pixel_to_cell(logical_x, logical_y);
+        if let Some(sess) = self.sessions.get_mut(session_id) {
+            let pt = CellPoint { col, row };
+            sess.selection_anchor = Some(pt);
+            sess.emulator.clear_selection();
+        }
+    }
+
+    pub fn update_selection(&mut self, session_id: &str, logical_x: f32, logical_y: f32) {
+        let (col, row) = self.rasterizer.pixel_to_cell(logical_x, logical_y);
+        if let Some(sess) = self.sessions.get_mut(session_id) {
+            if let Some(anchor) = sess.selection_anchor {
+                sess.emulator.set_selection(anchor, CellPoint { col, row });
+            }
+        }
+    }
+
+    pub fn copy_selection(&mut self, session_id: &str) -> Option<String> {
+        let sess = self.sessions.get_mut(session_id)?;
+        let text = sess.emulator.selected_text()?;
+        sess.emulator.clear_selection();
+        Some(text)
+    }
+
+    pub fn paste_text(&mut self, session_id: &str, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        let bracketed = self
+            .sessions
+            .get(session_id)
+            .is_some_and(|s| s.emulator.bracketed_paste_mode());
+        let bytes = encode_paste_to_vt(text, bracketed);
+        if let Some(sess) = self.sessions.get_mut(session_id) {
+            sess.emulator.scroll_to_bottom();
+        }
+        if let Ok(s) = std::str::from_utf8(&bytes) {
+            let _ = self.manager.write(&[session_id.to_string()], s);
         }
     }
 

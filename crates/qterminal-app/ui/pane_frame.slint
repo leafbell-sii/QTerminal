@@ -40,6 +40,9 @@ export component PaneFrame inherits Rectangle {
     callback close-pane(string);
     callback popout-wt(string);
     callback scroll-terminal(string, int);
+    callback terminal-select-start(string, length, length);
+    callback terminal-select-move(string, length, length);
+    callback terminal-paste(string);
     callback explorer-navigate(string, string);
     callback explorer-back(string);
     callback explorer-forward(string);
@@ -253,6 +256,16 @@ export component PaneFrame inherits Rectangle {
                 pointer-event(ev) => {
                     if (ev.kind == PointerEventKind.down) {
                         root.focus-pane(slot.pane-id);
+                        if (ev.button == PointerEventButton.left) {
+                            root.terminal-select-start(slot.pane-id, self.mouse-x, self.mouse-y);
+                        } else if (ev.button == PointerEventButton.right) {
+                            root.terminal-paste(slot.pane-id);
+                        }
+                    }
+                }
+                moved => {
+                    if (self.pressed) {
+                        root.terminal-select-move(slot.pane-id, self.mouse-x, self.mouse-y);
                     }
                 }
                 scroll-event(ev) => {
@@ -265,6 +278,29 @@ export component PaneFrame inherits Rectangle {
                         return accept;
                     }
                     return reject;
+                }
+            }
+
+            if slot.is-terminal && slot.focused && slot.ime-preedit != "" : Rectangle {
+                x: 8px;
+                y: parent.height - 28px;
+                height: 22px;
+                min-width: 36px;
+                background: Tokens.bg-elevated;
+                border-width: 1px;
+                border-color: Tokens.accent-primary;
+                border-radius: Tokens.radius-sm;
+
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    Text {
+                        text: slot.ime-preedit;
+                        color: Tokens.text-primary;
+                        font-family: Tokens.font-ui;
+                        font-size: Tokens.font-size-sm;
+                        vertical-alignment: center;
+                    }
                 }
             }
 

@@ -68,6 +68,9 @@ export component AppWindow inherits Window {
     callback close-pane(string);
     callback popout-wt(string);
     callback scroll-terminal(string, int);
+    callback terminal-select-start(string, length, length);
+    callback terminal-select-move(string, length, length);
+    callback terminal-paste(string);
     callback explorer-navigate(string, string);
     callback explorer-back(string);
     callback explorer-forward(string);
@@ -121,6 +124,9 @@ export component AppWindow inherits Window {
             close-pane(id) => { root.close-pane(id); }
             popout-wt(id) => { root.popout-wt(id); }
             scroll-terminal(id, d) => { root.scroll-terminal(id, d); }
+            terminal-select-start(id, x, y) => { root.terminal-select-start(id, x, y); }
+            terminal-select-move(id, x, y) => { root.terminal-select-move(id, x, y); }
+            terminal-paste(id) => { root.terminal-paste(id); }
             explorer-navigate(id, p) => { root.explorer-navigate(id, p); }
             explorer-back(id) => { root.explorer-back(id); }
             explorer-forward(id) => { root.explorer-forward(id); }

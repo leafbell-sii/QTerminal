@@ -92,6 +92,14 @@ impl CosmicRasterizer {
         (cols, rows)
     }
 
+    pub fn pixel_to_cell(&self, logical_x: f32, logical_y: f32) -> (usize, usize) {
+        let px = (logical_x * self.scale_factor).max(0.0);
+        let py = (logical_y * self.scale_factor).max(0.0);
+        let col = (px / self.cell_width.max(1.0)).floor() as usize;
+        let row = (py / self.cell_height.max(1.0)).floor() as usize;
+        (col, row)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn fill_rect(
         buf: &mut [u8],
@@ -194,10 +202,22 @@ impl TerminalRenderer for CosmicRasterizer {
                     && row == snapshot.cursor_row
                     && col == snapshot.cursor_col;
 
+                let is_selected = snapshot.selection.is_some_and(|(s, e)| {
+                    if s == e {
+                        false
+                    } else {
+                        (row, col) >= (s.row, s.col) && (row, col) <= (e.row, e.col)
+                    }
+                });
+
                 let mut fg = palette.resolve(cell.fg);
                 let mut bg = palette.resolve(cell.bg);
                 if cell.inverse {
                     std::mem::swap(&mut fg, &mut bg);
+                }
+                if is_selected {
+                    bg = Rgba::new(38, 99, 153, 255);
+                    fg = Rgba::new(240, 246, 252, 255);
                 }
                 if is_cursor {
                     bg = palette.cursor;

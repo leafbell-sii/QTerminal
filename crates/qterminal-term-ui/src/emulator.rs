@@ -55,6 +55,12 @@ pub struct SnapshotCell {
     pub inverse: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CellPoint {
+    pub col: usize,
+    pub row: usize,
+}
+
 #[derive(Debug, Clone)]
 pub struct TerminalSnapshot {
     pub cols: usize,
@@ -64,6 +70,7 @@ pub struct TerminalSnapshot {
     pub cursor_row: usize,
     pub cursor_visible: bool,
     pub display_offset: usize,
+    pub selection: Option<(CellPoint, CellPoint)>,
 }
 
 pub struct TerminalEmulator {
@@ -73,6 +80,7 @@ pub struct TerminalEmulator {
     cols: usize,
     rows: usize,
     dirty: bool,
+    selection: Option<(CellPoint, CellPoint)>,
 }
 
 impl TerminalEmulator {
@@ -93,6 +101,62 @@ impl TerminalEmulator {
             cols,
             rows,
             dirty: true,
+            selection: None,
+        }
+    }
+
+    pub fn set_selection(&mut self, start: CellPoint, end: CellPoint) {
+        self.selection = Some((start, end));
+        self.dirty = true;
+    }
+
+    pub fn clear_selection(&mut self) {
+        if self.selection.take().is_some() {
+            self.dirty = true;
+        }
+    }
+
+    pub fn normalized_selection(&self) -> Option<(CellPoint, CellPoint)> {
+        let (a, b) = self.selection?;
+        if (a.row, a.col) <= (b.row, b.col) {
+            Some((a, b))
+        } else {
+            Some((b, a))
+        }
+    }
+
+    pub fn selected_text(&self) -> Option<String> {
+        let (start, end) = self.normalized_selection()?;
+        if start == end {
+            return None;
+        }
+        let grid = self.term.grid();
+        let display_offset = grid.display_offset();
+        let mut lines = Vec::new();
+        let r0 = start.row.min(self.rows.saturating_sub(1));
+        let r1 = end.row.min(self.rows.saturating_sub(1));
+        for row in r0..=r1 {
+            let line_idx = Line(row as i32 - display_offset as i32);
+            let c0 = if row == r0 { start.col } else { 0 };
+            let c1 = if row == r1 {
+                end.col.min(self.cols.saturating_sub(1))
+            } else {
+                self.cols.saturating_sub(1)
+            };
+            let mut s = String::new();
+            for col in c0..=c1 {
+                let cell = &grid[Point::new(line_idx, Column(col))];
+                if !cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
+                    s.push(cell.c);
+                }
+            }
+            lines.push(s.trim_end().to_string());
+        }
+        let joined = lines.join("\r\n");
+        if joined.trim().is_empty() {
+            None
+        } else {
+            Some(joined)
         }
     }
 
@@ -196,6 +260,7 @@ impl TerminalEmulator {
             cursor_row: (cursor_point.line.0.max(0) as usize).min(self.rows.saturating_sub(1)),
             cursor_visible,
             display_offset,
+            selection: self.normalized_selection(),
         }
     }
 }
@@ -223,5 +288,13 @@ mod tests {
         emu.feed_bytes(b"\x1b[6n");
         let writes = emu.drain_pty_writes();
         assert_eq!(writes, vec!["\x1b[1;1R".to_string()]);
+    }
+
+    #[test]
+    fn extracts_selected_text_across_lines() {
+        let mut emu = TerminalEmulator::new(40, 10, 100);
+        emu.feed_bytes(b"hello world\r\nsecond line");
+        emu.set_selection(CellPoint { col: 6, row: 0 }, CellPoint { col: 5, row: 1 });
+        assert_eq!(emu.selected_text().as_deref(), Some("world\r\nsecond"));
     }
 }
