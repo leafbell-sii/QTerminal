@@ -7,48 +7,49 @@
 
 ## 1. 현재 상태 (Current Status)
 
-* **현재 단계**: **Windows Terminal 실시간 핸드오프 & TUI 타이틀 감지 픽스 완료** (미해결 이슈 **0건** → [Unsolved.md](Problems/Unsolved.md) / 해결 기록 → [Solved.md](Problems/Solved.md))
-* **버전**: `0.2.1` (`package.json`, `Cargo.toml`, `src-tauri/tauri.conf.json` 기준, 미커밋 상태 — 최신 픽스 반영 후 필요 시 `0.2.1v` 재패키징)
-* **기준 커밋**: `57d36a2` (`fix: 오류 수정, 0.1.1v`) 이후 변경사항 미커밋 상태
+* **현재 단계**: **Phase 1 — WebView2 → Slint 클린 컷오버 & 문서 전면 개편 완료** (브랜치 `refactor/slint-ui`)
+* **버전**: `0.3.0-dev` (구 Tauri/WebView2 `v0.2.1`은 태그 `v0.2.1-tauri-final` / 브랜치 `legacy/tauri-webview-v0.2.1`에 무손실 동결)
+* **기준 커밋**: `8d63fdd` (`chore: freeze Tauri/WebView2 v0.2.1 before Slint refactor`)
 * **최종 Exit Gate**: 통과 (2026-12-16)
-  * `cargo test`: `qterminal-protocol` **99**, `qterminal-core` **70** (unit 67 + integration 3), `qterminal-pty-daemon` **3**, `qterminal-elevated-helper` **2**, `qterminal-infra` `shell_init` 통과
+  * `cargo test --workspace --offline --exclude qterminal-infra`: `qterminal-core` **71** (unit 67 + `terminal_manager` 3 + `architecture_boundaries` 1), `qterminal-protocol` **15**, `qterminal-pty-daemon` **3**, `qterminal-elevated-helper` **2**
+  * `cargo test -p qterminal-infra --offline --lib shell_init`: **1 passed**
   * `cargo clippy --workspace --all-targets --offline -- -D warnings`: 경고 0건 통과
-  * `tsc --noEmit` / `eslint .`: 에러·경고 0건 통과
-  * `vitest run` (**37 files / 132 passed**, `nfr.test.tsx` 18ms 포함): 전부 통과
 
 ---
 
-## 2. Phase 로드맵 & 완료 마일스톤 현황
+## 2. Slint 리팩토링 로드맵 현황
 
-* [x] **Phase 0~6 + v0.2.0**: 4분할 워크스페이스, 탐색기, ConPTY/영속 PTY 데몬, 멀티 세션 탭, Edge 북마크, 루트 내 즐겨찾기, 6대 기능 개선
-* [x] **4대 UI/워크스페이스 개선**: 1행 통합 커스텀 타이틀바(`AppTitleBar`), 3종 분할 템플릿 + 동적 분할/닫기(`PaneContextMenu`), `FileTable` 3단계 반응형, 터미널 즉시 닫기(`■`), 워크스페이스 세션 리스트 창(`SessionListPane`)
-* [x] **Git 상태 표시 & 창 내 탭 기능 개선**: 탐색기 비동기 Git 상태 배지/폴더 집계/Ignored 흐림/주소창 브랜치, 터미널 기본 이름 `Terminal` 및 탭 수동 이름 변경(`tab.rename`)
-* [x] **Windows Terminal 핸드오프 & TUI 타이틀 인식 픽스 (신규 완료)**:
-  * **Windows Terminal 실시간 핸드오프 (`↗ WT`)**: `qterminal-pty-daemon --attach-console` Raw VT 콘솔 브릿지 + `terminal_popout_wt`로 살아있는 백그라운드 데몬 세션(256KB 스크롤백 리플레이·실시간 입출력·리사이즈)을 `wt.exe` 새 탭으로 넘겨 QTerminal 종료 후에도 작업 지속 (`BackgroundTerminalsModal`, `SessionListPane`, `PaneHeader`, `PaneContextMenu` 연동)
-  * **TUI(`agy`, `claude code`, `neovim` 등) 타이틀 감지 수정**: PowerShell `global:prompt` 시점 `PSReadLine` 지연 바인딩 + `OSC 633;E` 명령줄 방출(PowerShell/Git Bash/WSL), CSI 입력 필터링, Windows 경로형 TUI 타이틀(`nvim.exe`/`agy.exe`/`- NVIM`) 인식, 실행 중 `command_title` 보호 및 `terminalStore` 동기화 초기화 수정
+* [x] **Phase 0: 무손실 백업 & 패리티 카탈로그 추출** (`v0.2.1-tauri-final` 동결, `i18n`/`icons`/`hooks.nsh` 이관, `docs/migration/tauri-v0.2.1-parity-catalog.md`)
+* [x] **Phase 1: 클린 컷오버 & 문서 전면 개편** (`src/`·`src-tauri/`·Node 설정 제거, `ts-rs` 제거, `AGENTS.md` 및 `docs/SPEC.md`·`docs/spec/01..05.md` 전면 개편, 경계 테스트 추가)
+* [ ] **Phase 2: 순수 UI-비의존 도메인 로직 `qterminal-core` 승격 (TDD)** (`layout`, `workspace`, `shortcuts`, `commands`, `explorer_ui`, `terminal_ui`, `preset_snapshot`)
+* [ ] **Phase 3: `qterminal-app` Slint 앱 셸 스파이크 & 플랫폼 브릿지** (`tokens.slint`, 프레임리스 타이틀바, Flat-Slot 분할 트리, `winit_bridge`, `Skia` vs `FemtoVG-WGPU` 실측 비교)
+* [ ] **Phase 4: 네이티브 터미널 엔진 (`qterminal-term-ui`) & 터미널 패널 통합** (`alacritty_terminal` + `cosmic-text`, OSC/TUI 타이틀, UAC, 영속 데몬/`↗ WT`, `SessionListPane`)
+* [ ] **Phase 5: 파일 탐색기 패널 & OS 통합** (`FileTable`/`FileGrid`, `icon_bridge`, Git 배지, 즐겨찾기 트리, 인라인 뷰어/마크다운, `CF_HDROP`/DnD)
+* [ ] **Phase 6: 워크스페이스 · 프리셋 · 커맨드 팔레트 · 설정 (`AboutSlint` 포함)** (패리티 100% + v0.2.1 JSON 하위호환 검증)
+* [ ] **Phase 7: 성능 계측, NSIS/Portable 패키징 & `v0.3.0` 릴리즈 검증**
 
 ---
 
 ## 3. 다음 착수 작업 (Next Concrete Actions)
 
-1. 최신 픽스를 포함한 `0.2.1v` (또는 `0.2.2v`) 릴리즈 재패키징 및 실제 데스크톱 수동 검증.
-2. 검증 완료 후 Git 커밋/태그 정리.
+1. **Phase 2 착수**: `qterminal-core`에 순수 UI-비의존 도메인 모듈(`layout`, `workspace`, `shortcuts`, `commands`, `explorer_ui`, `terminal_ui`, `preset_snapshot`)과 단위 테스트 구축 (`git show v0.2.1-tauri-final:src/domain/...` 참조).
+2. `cargo test --workspace` 및 `cargo clippy --workspace --all-targets -- -D warnings` 통과 후 Phase 3(`qterminal-app` 스파이크)로 진입.
 
 ---
 
 ## 4. 명세 대비 Delta & 구현 함정 메모 (최대 10줄)
 
-* **로컬 툴체인**: `rustc 1.100.0`, `node v26.13.1`, `pnpm 12.21.0`, WebView2 `158.0.4370.61`, VS 2022 Community MSVC `14.44.35207`.
+* **로컬 툴체인**: `rustc 1.100.0`, VS 2022 Community MSVC `14.44.35207`.
 * **샌드박스 내 MSVC 링커 탐색**: `link.exe not found` 발생 시 `vcvars64.bat` 로드 후 `cargo --offline` 실행.
-* **샌드박스 내 WindowsApps 실행 별칭**: `qterminal-infra`의 `powershell_conpty_spawn_write_and_kill`은 AppContainer에서 `WindowsApps\...\pwsh.exe` 실행이 `os error 1920`으로 차단됨(호스트 환경 정상).
-* **데몬 프로토콜 v3 & 콘솔 서브시스템**: `qterminal-pty-daemon`은 `wt.exe --attach-console` 콘솔 부착을 위해 콘솔 서브시스템을 사용하며, 백그라운드 데몬 기동 시에는 `CREATE_NO_WINDOW | DETACHED_PROCESS`로 콘솔 창 노출을 차단.
-* **PowerShell `PSReadLine` 지연 로드**: `pwsh -NoExit -Command ". 'init.ps1'"` 시점에는 `PSReadLine`이 미로드 상태이므로 `global:prompt` 최초 호출 시 `Set-PSReadLineKeyHandler`를 지연 바인딩해야 `OSC 633;E`/`133;C`가 동작함.
-* **`FileTable` 테스트 가상화 모킹**: 일부 탐색기 테스트가 `@tanstack/react-virtual`의 `measure`를 모킹하지 않으므로 `virtualizer.measure?.()` 옵셔널 호출 유지.
+* **샌드박스 내 WindowsApps 실행 별칭**: `qterminal-infra`의 `powershell_conpty_spawn_write_and_kill`은 AppContainer에서 `os error 1920`으로 차단됨(호스트 환경 정상).
+* **데몬 프로토콜 v3 & 콘솔 서브시스템**: `qterminal-pty-daemon`은 `wt.exe --attach-console` 부착을 위해 콘솔 서브시스템 사용, 백그라운드 기동 시 `CREATE_NO_WINDOW | DETACHED_PROCESS`.
+* **PowerShell `PSReadLine` 지연 로드**: `global:prompt` 최초 호출 시 `Set-PSReadLineKeyHandler` 지연 바인딩 유지 필수 (`OSC 633;E`/`133;C`).
+* **Slint 라이선스 확정**: Royalty-Free 채택 — Phase 6 설정 `정보(About)` 탭에 `AboutSlint` 위젯 필수 배치.
+* **Slint 렌더러 확정 대기**: Phase 3 스파이크에서 `renderer-skia` vs `renderer-femtovg-wgpu` 실측 비교 후 결정.
 
 ---
 
 ## 5. 사용자 수동 검증 대기 항목 (Manual Smoke Queue)
 
-* **Windows Terminal 핸드오프 (`↗ WT`)**: 실행 중인 터미널(`claude`/`agy`/`pnpm dev` 등)에서 `↗` / `↗ WT` 클릭 시 Windows Terminal 새 탭으로 스크롤백과 함께 실시간 연결되고, QTerminal을 종료해도 작업이 이어지는지 확인.
-* **TUI 타이틀 감지**: PowerShell/Git Bash/CMD에서 `agy`, `claude`, `nvim` 실행(직접 입력·위 화살표 히스토리·탭 완성) 시 탭 제목과 `SessionListPane`에 즉시 앱명이 표시되고 종료 시 `Terminal`로 복귀하는지 확인.
-* **탐색기 Git 상태 & 4대 UI 개선**: Git 배지·브랜치, 1행 타이틀바, 동적 분할, 반응형 파일 목록.
+* (Phase 3 이후) 한글 IME + ``Ctrl + ` `` ScanCode 전환, `Skia` vs `FemtoVG-WGPU` 한글 13px 가독성 비교.
+* (Phase 4~5 이후) UAC 관리자 쉘, `↗ WT` 핸드오프, 외부 Windows 탐색기 `CF_HDROP` 복붙 및 양방향 DnD.

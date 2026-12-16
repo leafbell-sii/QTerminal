@@ -1,9 +1,7 @@
-use serde::{Deserialize, Serialize};
-use ts_rs::TS;
+﻿use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct AppHealthDto {
     pub app_version: String,
     pub protocol_version: u32,
@@ -11,17 +9,15 @@ pub struct AppHealthDto {
     pub debug_build: bool,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct SleepPreventionStateDto {
     pub active: bool,
     pub session_ids: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct DesktopNotificationRequest {
     pub session_id: String,
     pub title: String,
