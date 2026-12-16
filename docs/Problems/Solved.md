@@ -25,7 +25,17 @@
 ## 본문
 
 ### [Slint Era — v0.3.0+]
-*(신규 Slint 이슈 해결 기록은 이 아래에 추가합니다.)*
+
+### 셋업 경로 불일치 및 배포 폴더(`dist` / `dist-release`) 관리 혼선
+- date: 12/16, 12/16
+- content: v0.3.0 NSIS 설치 경로가 `$LOCALAPPDATA\Programs\QTerminal`로 변경되고 루트에 `dist/`·`node_modules/`가 잔존하던 문제를 해결.
+	1. `packaging/nsis/installer.nsi`의 `InstallDir`을 `$LOCALAPPDATA\QTerminal`로 복원하고 `InstallDirRegKey` 및 `InstallLocation`/`DisplayIcon`/`NoModify`/`NoRepair` 레지스트리 키를 추가.
+	2. 루트 `dist/` 및 구 Tauri 잔재 `node_modules/` 삭제, `.gitignore`를 `/target` + `/dist-release` 중심으로 정리.
+	3. `scripts/package-release.ps1`이 `Cargo.toml`의 `[workspace.package].version`을 자동 파싱하고 `target\package-stage`에서 임시 스테이징 후 `dist-release\<version>v\`에만 2개 아티팩트(셋업 `.exe`, 포터블 `.zip`)를 출력하도록 단일화.
+- goal: 다음 기준 모두 충족
+	1. NSIS 기본 설치 경로 `$LOCALAPPDATA\QTerminal` 복원 및 업그레이드 경로 승계 — 충족 (`installer.nsi` 수정 및 NSIS-3.13 빌드 통과: `dist-release\0.3.0v\QTerminal_0.3.0_x64-setup.exe`, 8.30 MB)
+	2. `dist/` 및 `node_modules/` 제거, `target/` + `dist-release\<version>v\` 체계 단일화 — 충족 (디렉토리 삭제 및 `package-release.ps1` 실행 검증: `dist-release\0.3.0v` 2개 산출물 생성 확인)
+- extra: `package-release.ps1`의 `Cargo.toml` 버전 자동 파싱 추가.
 
 ---
 

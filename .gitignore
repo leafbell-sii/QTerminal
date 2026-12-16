@@ -2,15 +2,7 @@
 /target
 **/*.rs.bk
 
-# Node / pnpm / Vite
-/node_modules
-/dist
-*.tsbuildinfo
-
-# Tauri generated artifacts & sidecar binaries
-/src-tauri/gen
-/src-tauri/target
-/src-tauri/binaries/*.exe
+# Release artifacts (versioned NSIS setup & portable ZIP)
 /dist-release
 
 # Local env / logs / OS junk

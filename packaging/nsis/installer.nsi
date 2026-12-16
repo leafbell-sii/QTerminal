@@ -1,4 +1,5 @@
 ; QTerminal Pure Rust + Slint NSIS Installer Script (Windows x64)
+Unicode true
 !include "MUI2.nsh"
 !include "hooks.nsh"
 
@@ -6,9 +7,14 @@
   !define VERSION "0.3.0"
 !endif
 
+!ifndef OUTFILE
+  !define OUTFILE "..\..\dist-release\${VERSION}v\QTerminal_${VERSION}_x64-setup.exe"
+!endif
+
 Name "QTerminal ${VERSION}"
-OutFile "..\..\dist\QTerminal-${VERSION}-x64-setup.exe"
-InstallDir "$LOCALAPPDATA\Programs\QTerminal"
+OutFile "${OUTFILE}"
+InstallDir "$LOCALAPPDATA\QTerminal"
+InstallDirRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QTerminal" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 
@@ -39,9 +45,13 @@ Section "QTerminal" SecMain
   CreateShortcut "$DESKTOP\QTerminal.lnk" "$INSTDIR\qterminal.exe" "" "$INSTDIR\qterminal.exe" 0
 
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QTerminal" "DisplayName" "QTerminal ${VERSION}"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QTerminal" "DisplayIcon" "$INSTDIR\qterminal.exe,0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QTerminal" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QTerminal" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QTerminal" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QTerminal" "Publisher" "QTerminal"
+  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QTerminal" "NoModify" 1
+  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QTerminal" "NoRepair" 1
 SectionEnd
 
 Section "Uninstall"
