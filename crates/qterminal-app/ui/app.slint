@@ -36,6 +36,8 @@ export component AppWindow inherits Window {
     callback toggle-zoom(string);
     callback split-pane(string, bool);
     callback close-pane(string);
+    callback popout-wt(string);
+    callback scroll-terminal(string, int);
     callback update-split-ratio(string, float);
     callback reset-split-ratio(string);
 
@@ -67,6 +69,8 @@ export component AppWindow inherits Window {
             toggle-zoom(id) => { root.toggle-zoom(id); }
             split-pane(id, horiz) => { root.split-pane(id, horiz); }
             close-pane(id) => { root.close-pane(id); }
+            popout-wt(id) => { root.popout-wt(id); }
+            scroll-terminal(id, d) => { root.scroll-terminal(id, d); }
             update-split-ratio(id, r) => { root.update-split-ratio(id, r); }
             reset-split-ratio(id) => { root.reset-split-ratio(id); }
         }

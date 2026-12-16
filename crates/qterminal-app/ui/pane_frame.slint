@@ -9,6 +9,8 @@ export component PaneFrame inherits Rectangle {
     callback toggle-zoom(string);
     callback split-pane(string, bool);
     callback close-pane(string);
+    callback popout-wt(string);
+    callback scroll-terminal(string, int);
 
     background: slot.is-terminal ? Tokens.bg-terminal : Tokens.bg-surface;
     border-width: 1px;
@@ -163,8 +165,9 @@ export component PaneFrame inherits Rectangle {
 
             HorizontalLayout {
                 padding-left: 8px;
-                padding-right: 8px;
+                padding-right: 6px;
                 spacing: 6px;
+                alignment: space-between;
 
                 Text {
                     text: slot.path;
@@ -174,29 +177,76 @@ export component PaneFrame inherits Rectangle {
                     vertical-alignment: center;
                     overflow: elide;
                 }
+
+                if slot.is-terminal : Rectangle {
+                    width: 44px;
+                    height: 20px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: Tokens.radius-sm;
+                    background: wt-ta.has-hover ? Tokens.bg-hover : transparent;
+                    border-width: 1px;
+                    border-color: Tokens.border-subtle;
+
+                    Text {
+                        text: "↗ WT";
+                        color: Tokens.text-secondary;
+                        font-family: Tokens.font-mono;
+                        font-size: Tokens.font-size-xs;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    wt-ta := TouchArea {
+                        clicked => { root.popout-wt(slot.pane-id); }
+                    }
+                }
             }
         }
 
-        // Pane Body (Phase 4 Terminal / Phase 5 Explorer mount area)
+        // Pane Body (Native Terminal RGBA surface / Phase 5 Explorer mount area)
         Rectangle {
             vertical-stretch: 1;
             background: slot.is-terminal ? Tokens.bg-terminal : Tokens.bg-surface;
+            clip: true;
 
-            VerticalLayout {
+            if slot.is-terminal && slot.has-terminal-image : Image {
+                width: parent.width;
+                height: parent.height;
+                source: slot.terminal-image;
+                image-fit: fill;
+            }
+
+            if slot.is-terminal : TouchArea {
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.down) {
+                        root.focus-pane(slot.pane-id);
+                    }
+                }
+                scroll-event(ev) => {
+                    if (ev.delta-y > 0px) {
+                        root.scroll-terminal(slot.pane-id, 3);
+                        return accept;
+                    }
+                    if (ev.delta-y < 0px) {
+                        root.scroll-terminal(slot.pane-id, -3);
+                        return accept;
+                    }
+                    return reject;
+                }
+            }
+
+            if !slot.is-terminal : VerticalLayout {
                 alignment: center;
                 spacing: 6px;
 
                 Text {
-                    text: slot.is-terminal
-                        ? "Native Terminal Surface (Phase 4)"
-                        : "Native File Explorer (Phase 5)";
+                    text: "Native File Explorer (Phase 5)";
                     color: Tokens.text-secondary;
-                    font-family: slot.is-terminal ? Tokens.font-mono : Tokens.font-ui;
+                    font-family: Tokens.font-ui;
                     font-size: Tokens.font-size-ui;
                     horizontal-alignment: center;
                 }
                 Text {
-                    text: "Ctrl+` 모드 전환 · Alt+화살표 포커스 이동 · 한글 IME 안전";
+                    text: "Ctrl+` 터미널 전환 · Alt+화살표 포커스 이동";
                     color: Tokens.text-muted;
                     font-family: Tokens.font-ui;
                     font-size: Tokens.font-size-sm;

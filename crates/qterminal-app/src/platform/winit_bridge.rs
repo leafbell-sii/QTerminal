@@ -6,18 +6,27 @@ use slint::winit_030::winit::event::{ElementState, Ime, WindowEvent};
 use slint::winit_030::winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 use slint::winit_030::{EventResult, WinitWindowAccessor};
 
+#[derive(Debug, Clone)]
+pub enum WinitInputEvent {
+    KeyDown {
+        event: KeyEventLike,
+        text: Option<String>,
+    },
+    ImeCommit(String),
+}
+
 #[derive(Debug, Default)]
 struct BridgeState {
     modifiers: ModifiersState,
     is_composing: bool,
 }
 
-/// Attaches a winit 0.30 window event hook to capture hardware ScanCodes (`PhysicalKey::Code`)
-/// and Korean IME composition state (`Ime::Preedit`/`Commit`/`Disabled`).
-/// Returns `true` from `on_key` when the shortcut was handled and should not propagate further.
-pub fn attach_winit_input_bridge<F>(window: &slint::Window, on_key: F)
+/// Attaches a winit 0.30 window event hook to capture hardware ScanCodes (`PhysicalKey::Code`),
+/// printable key text, and Korean IME composition/commit (`Ime::Preedit`/`Commit`/`Disabled`).
+/// Return `true` from `on_input` when handled to prevent further propagation.
+pub fn attach_winit_input_bridge<F>(window: &slint::Window, on_input: F)
 where
-    F: Fn(KeyEventLike) -> bool + 'static,
+    F: Fn(WinitInputEvent) -> bool + 'static,
 {
     let state = Rc::new(RefCell::new(BridgeState::default()));
     window.on_winit_window_event(move |_win, event| {
@@ -31,13 +40,23 @@ where
                 match ime {
                     Ime::Preedit(text, _) => {
                         st.is_composing = !text.is_empty();
+                        EventResult::Propagate
                     }
-                    Ime::Commit(_) | Ime::Disabled => {
+                    Ime::Commit(text) => {
                         st.is_composing = false;
+                        let committed = text.clone();
+                        drop(st);
+                        if on_input(WinitInputEvent::ImeCommit(committed)) {
+                            return EventResult::PreventDefault;
+                        }
+                        EventResult::Propagate
                     }
-                    Ime::Enabled => {}
+                    Ime::Disabled => {
+                        st.is_composing = false;
+                        EventResult::Propagate
+                    }
+                    Ime::Enabled => EventResult::Propagate,
                 }
-                EventResult::Propagate
             }
             WindowEvent::KeyboardInput {
                 event: key_ev,
@@ -55,8 +74,9 @@ where
                             is_composing: st.is_composing,
                             key_code: None,
                         };
+                        let text = key_ev.text.as_ref().map(|t| t.to_string());
                         drop(st);
-                        if on_key(like) {
+                        if on_input(WinitInputEvent::KeyDown { event: like, text }) {
                             return EventResult::PreventDefault;
                         }
                     }
@@ -95,13 +115,17 @@ pub fn keycode_to_scancode_name(code: KeyCode) -> Option<&'static str> {
     let name = match code {
         KeyCode::Backquote => "Backquote",
         KeyCode::Backslash => "Backslash",
+        KeyCode::BracketLeft => "BracketLeft",
+        KeyCode::BracketRight => "BracketRight",
         KeyCode::Minus => "Minus",
         KeyCode::Equal => "Equal",
         KeyCode::Enter => "Enter",
+        KeyCode::NumpadEnter => "NumpadEnter",
         KeyCode::Escape => "Escape",
         KeyCode::Tab => "Tab",
         KeyCode::Space => "Space",
         KeyCode::Backspace => "Backspace",
+        KeyCode::Insert => "Insert",
         KeyCode::Delete => "Delete",
         KeyCode::PageUp => "PageUp",
         KeyCode::PageDown => "PageDown",

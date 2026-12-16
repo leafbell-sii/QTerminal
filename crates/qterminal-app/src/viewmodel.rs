@@ -4,6 +4,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::generated::{AppWindow, PaneSlotItem, SplitterSlotItem, Tokens, WorkspaceTabItem};
 use crate::state::AppController;
+use crate::terminal_pool::TerminalPool;
 
 pub fn active_renderer_label() -> &'static str {
     #[cfg(feature = "renderer-skia")]
@@ -38,7 +39,7 @@ pub fn parse_template(raw: &str) -> LayoutTemplateId {
     }
 }
 
-pub fn sync_ui(app: &AppWindow, ctrl: &AppController) {
+pub fn sync_ui(app: &AppWindow, ctrl: &AppController, pool: &mut TerminalPool) {
     let tokens = app.global::<Tokens>();
     tokens.set_dark_mode(ctrl.dark_mode);
     tokens.set_comfortable(ctrl.comfortable);
@@ -76,9 +77,32 @@ pub fn sync_ui(app: &AppWindow, ctrl: &AppController) {
             });
             let is_terminal =
                 active_tab.is_some_and(|t| t.active_view == PaneViewModeDto::Terminal);
-            let path = active_tab.map(|t| t.path.as_str()).unwrap_or(r"C:\");
+            let session_id = active_tab.and_then(|t| t.terminal_session_id.as_deref());
+            let live_title = session_id.and_then(|sid| pool.session_title(sid)).map(str::to_string);
+            let live_cwd = session_id.and_then(|sid| pool.session_cwd(sid)).map(str::to_string);
+
+            let (has_terminal_image, terminal_image) = if is_terminal && slot.visible {
+                if let Some(sid) = session_id {
+                    let body_w = (slot.width - 2.0).max(40.0);
+                    let body_h = (slot.height - 58.0).max(40.0);
+                    pool.resize_for_pixels(sid, body_w, body_h);
+                    match pool.render_image(sid, ctrl.dark_mode) {
+                        Some(img) => (true, img),
+                        None => (false, slint::Image::default()),
+                    }
+                } else {
+                    (false, slint::Image::default())
+                }
+            } else {
+                (false, slint::Image::default())
+            };
+
+            let path = live_cwd
+                .as_deref()
+                .or_else(|| active_tab.map(|t| t.path.as_str()))
+                .unwrap_or(r"C:\");
             let label = pane
-                .map(|p| ctrl.pane_tab_label(p))
+                .map(|p| ctrl.pane_tab_label_with_title(p, live_title.as_deref()))
                 .unwrap_or_else(|| slot.pane_id.clone());
 
             PaneSlotItem {
@@ -92,6 +116,8 @@ pub fn sync_ui(app: &AppWindow, ctrl: &AppController) {
                 focused: ws.focused_pane_id == slot.pane_id,
                 zoomed: ws.zoomed_pane_id.as_deref() == Some(slot.pane_id.as_str()),
                 is_terminal,
+                has_terminal_image,
+                terminal_image,
                 tab_label: SharedString::from(label),
                 path: SharedString::from(path),
                 sync_locked: active_tab.is_some_and(|t| t.sync_locked),

@@ -197,7 +197,11 @@ impl AppController {
         }
     }
 
-    pub fn pane_tab_label(&self, pane: &PaneState) -> String {
+    pub fn pane_tab_label_with_title(
+        &self,
+        pane: &PaneState,
+        session_title: Option<&str>,
+    ) -> String {
         let Some(tab) = pane
             .tabs
             .iter()
@@ -210,8 +214,81 @@ impl AppController {
             tab.active_view,
             &tab.path,
             tab.custom_title.as_deref(),
-            None,
+            session_title,
         )
+    }
+
+    pub fn focused_terminal_session_id(&self) -> Option<String> {
+        let ws = self.active_workspace()?;
+        let pane = ws.panes.get(&ws.focused_pane_id)?;
+        let tab = pane
+            .tabs
+            .iter()
+            .find(|t| t.id == pane.active_tab_id)
+            .or_else(|| pane.tabs.first())?;
+        if tab.active_view == PaneViewModeDto::Terminal {
+            tab.terminal_session_id.clone()
+        } else {
+            None
+        }
+    }
+
+    pub fn session_id_for_pane(&self, pane_id: &str) -> Option<String> {
+        let ws = self.active_workspace()?;
+        let pane = ws.panes.get(pane_id)?;
+        let tab = pane
+            .tabs
+            .iter()
+            .find(|t| t.id == pane.active_tab_id)
+            .or_else(|| pane.tabs.first())?;
+        tab.terminal_session_id.clone()
+    }
+
+    pub fn ensure_terminal_spawned(&mut self, pool: &mut crate::terminal_pool::TerminalPool) {
+        let slots = self.compute_slots();
+        let mut to_spawn = Vec::new();
+        if let Some(ws) = self.active_workspace() {
+            for slot in &slots.panes {
+                if let Some(pane) = ws.panes.get(&slot.pane_id) {
+                    if let Some(tab) = pane
+                        .tabs
+                        .iter()
+                        .find(|t| t.id == pane.active_tab_id)
+                        .or_else(|| pane.tabs.first())
+                    {
+                        if tab.active_view == PaneViewModeDto::Terminal
+                            && tab.terminal_session_id.is_none()
+                        {
+                            to_spawn.push((
+                                slot.pane_id.clone(),
+                                tab.id.clone(),
+                                tab.shell_profile_id.clone(),
+                                tab.path.clone(),
+                                tab.elevated,
+                                (slot.width - 2.0).max(200.0),
+                                (slot.height - 58.0).max(120.0),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        for (pane_id, tab_id, profile_id, cwd, elevated, w, h) in to_spawn {
+            match pool.spawn_session(&pane_id, &tab_id, &profile_id, &cwd, elevated, w, h) {
+                Ok(sid) => {
+                    if let Some(ws) = self.active_workspace_mut() {
+                        if let Some(pane) = ws.panes.get_mut(&pane_id) {
+                            if let Some(tab) = pane.tabs.iter_mut().find(|t| t.id == tab_id) {
+                                tab.terminal_session_id = Some(sid);
+                            }
+                        }
+                    }
+                }
+                Err(err) => {
+                    self.status_text = format!("Terminal spawn failed: {err}");
+                }
+            }
+        }
     }
 
     pub fn split_direction_flag(horizontal: bool) -> SplitDirectionDto {
